@@ -510,14 +510,19 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 					expr += body + ']'
 
-					if errors == 'raise':
-						try:
-							re.compile(expr)
-						except re.error as e:  # Renamed to `re.PatternError` in 3.13.
+					try:
+						re.compile(expr)
+					except re.error as e:  # Renamed to `re.PatternError` in 3.13.
+						if errors == 'raise':
 							raise _RangeNotationError((
 								f"Invalid range notation={pattern[i:j]!r} found in "
 								f"pattern={pattern!r}."
 							)) from e
+						else:
+							# Treat the whole bracket expression as a literal.
+							regex += re.escape(pattern[bracket_start:j])
+							i = j
+							continue
 
 					# Add regex bracket expression to regex result.
 					regex += expr

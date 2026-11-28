@@ -24,6 +24,22 @@ class BracketSlashTest(unittest.TestCase):
 					with self.assertRaises(GitIgnorePatternError):
 						factory(line, errors='raise')
 
+	def test_reversed_range(self):
+		for factory in (GitIgnoreBasicPattern, GitIgnoreSpecPattern):
+			for line in ('[z-a]', 'a[z-a]'):
+				with self.subTest(factory=factory.__name__, line=line):
+					pattern = factory(line, errors='literal')
+					self.assertIsNotNone(pattern.match_file(line))
+					self.assertIsNone(pattern.match_file(line.replace('[z-a]', 'z')))
+					self.assertIsNone(factory(line, errors='null').regex)
+					with self.assertRaises(GitIgnorePatternError):
+						factory(line, errors='raise')
+
+		spec = PathSpec.from_lines('gitignore', ['[z-a]'])
+		self.assertFalse(spec.match_file('a'))
+		self.assertFalse(spec.match_file('m'))
+		self.assertTrue(spec.match_file('[z-a]'))
+
 	def test_pattern_separator(self):
 		for factory in (GitIgnoreBasicPattern, GitIgnoreSpecPattern, GitWildMatchPattern):
 			for bracket, matched in (
