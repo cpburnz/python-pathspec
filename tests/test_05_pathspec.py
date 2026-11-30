@@ -1495,3 +1495,18 @@ class EscapedSlashTest(PathSpecMixin, TestCase):
 				result = spec.check_file('a/keep.txt')
 				self.assertIs(result.include, False)
 				self.assertEqual(result.index, 1)
+
+
+class PathSpecIssue185Test(PathSpecMixin, TestCase):
+
+	def test_constructor_snapshots_pattern_sequence(self):
+		patterns = list(PathSpec.from_lines('gitignore', [
+			'*.py',
+		], backend='simple').patterns)
+		spec = PathSpec(patterns, backend='simple')
+		patterns.extend(PathSpec.from_lines('gitignore', [
+			'*.txt',
+		], backend='simple').patterns)
+		self.assertEqual(len(spec), 1)
+		self.assertFalse(spec.match_file('a.txt'))
+		self.assertEqual(spec.patterns, patterns[:1])

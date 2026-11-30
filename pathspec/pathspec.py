@@ -69,8 +69,8 @@ class PathSpec(Generic[TPattern_co]):
 		Initializes the :class:`.PathSpec` instance.
 
 		*patterns* (:class:`~collections.abc.Sequence` or :class:`~collections.abc.Iterable`)
-		contains each compiled pattern (:class:`.Pattern`). If not a sequence, it
-		will be converted to a :class:`list`.
+		contains each compiled pattern (:class:`.Pattern`). The patterns are
+		copied into a :class:`list` so later changes to the input are ignored.
 
 		*backend* (:class:`str` or :data:`None`) is the pattern (regular expression)
 		matching backend to use. Default is :data:`None` for "best" to use the best
@@ -79,10 +79,7 @@ class PathSpec(Generic[TPattern_co]):
 		when any pattern is not a :class:`.RegexPattern`. Native backends only
 		support regular expressions.
 		"""
-		if isinstance(patterns, Sequence):
-			use_patterns = patterns
-		else:
-			use_patterns = list(patterns)
+		use_patterns = list(patterns)
 
 		if backend is None:
 			backend = 'best'
