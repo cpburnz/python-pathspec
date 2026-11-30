@@ -28,7 +28,7 @@ classifiers = [
 description = "Utility library for gitignore style pattern matching of file paths."
 # TODO: Once fully relicensed, use:
 #license = {text = "MIT OR MPL-2.0"}
-license = {text = "MPL 2.0"}
+license = "MPL-2.0"
 name = "pathspec"
 readme = "README-dist.rst"
 requires-python = ">=3.9"
