@@ -21,6 +21,8 @@ New features:
 
 Bug fixes:
 
+- Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
+
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
