@@ -12,10 +12,8 @@ from collections.abc import (
 	Sequence)
 from typing import (
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
-	Optional,  # Replaced by `X | None` in 3.10.
 	TypeVar,
 	Union,  # Replaced by `X | Y` in 3.10.
-	cast,
 	overload)
 
 from pathspec.backend import (

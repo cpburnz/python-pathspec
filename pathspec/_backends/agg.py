@@ -61,7 +61,7 @@ def make_gitignore_backend(
 
 	*name* (:class:`str`) is the name of the backend.
 
-	*patterns* (:class:`.Iterable` of :class:`.Pattern`) contains the compiled
+	*patterns* (:class:`.Sequence` of :class:`.Pattern`) contains the compiled
 	patterns.
 
 	Returns the backend (:class:`._Backend`).
@@ -93,7 +93,7 @@ def make_pathspec_backend(
 
 	*name* (:class:`str`) is the name of the backend.
 
-	*patterns* (:class:`Iterable` of :class:`Pattern`) contains the compiled
+	*patterns* (:class:`.Sequence` of :class:`Pattern`) contains the compiled
 	patterns.
 
 	Returns the backend (:class:`._Backend`).
