@@ -1,10 +1,11 @@
 
-1.2.0 (TBD)
+2.0.0 (TBD)
 -----------
 
 Major changes:
 
 - TODO `Issue #116`_: Change license from MPL-2.0 to dual MIT and MPL-2.0.
+- There have been many bug fixes to more closely match git's behavior. Out of an abundance of caution, the major version has been increased to 2.
 
 API changes:
 
@@ -12,6 +13,7 @@ API changes:
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Patterns no longer match file names with a trailing newline unless the pattern explicitly matches it.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
+- Removed: `Pattern.__copy__()` because it did not do anything useful.
 
 
 New features:
@@ -20,8 +22,6 @@ New features:
 - `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled.
 
 Bug fixes:
-
-- Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
@@ -49,7 +49,7 @@ Bug fixes:
 - `Pull #164`_: Keep direct files included for directory-only terminal globstar patterns such as ``d/**/``.
 - `Pull #165`_: Directory negations no longer re-include descendants of an excluded ancestor.
 - `Pull #166`_: Escape literal regex set operators in gitignore bracket expressions so valid patterns compile when FutureWarning is treated as an error.
-- `Pull #167`_: - A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
+- `Pull #167`_: A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
 - `Pull #170`_: Match escaped internal path separators in gitignore patterns without treating them as trailing backslashes.
 - `Pull #171`_: An explicit `**/*/**` pattern no longer matches top-level directories, so a negation can re-include files below them.
 - `Pull #173`_: Strip repeated './' prefixes before matching paths.
@@ -57,7 +57,8 @@ Bug fixes:
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Issue #176`_: Normalize redundant interior separators and current-directory components in matching paths, preserving original paths in matching results.
 - `Issue #177`_: Preserve slashes inside gitignore bracket expressions while excluding path separators from their matches.
-- `Pull #180`_: - Treat a negated root-only gitignore pattern (``!/``) as a no-op instead of re-including directories.
+- `Pull #180`_: Treat a negated root-only gitignore pattern (``!/``) as a no-op instead of re-including directories.
+- `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
@@ -101,6 +102,7 @@ Bug fixes:
 .. _`Issue #177`: https://github.com/cpburnz/python-pathspec/issues/177
 .. _`Pull #180`: https://github.com/cpburnz/python-pathspec/pull/180
 .. _`Pull #181`: https://github.com/cpburnz/python-pathspec/pull/181
+.. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
 
 
 1.1.1 (2026-04-26)
