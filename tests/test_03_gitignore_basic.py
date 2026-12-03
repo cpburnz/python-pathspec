@@ -5,10 +5,6 @@ This script tests :class:`.GitIgnoreBasicPattern`.
 import re
 from unittest import (
 	TestCase)
-try:
-	from re import PatternError as re_PatternError  # Added in 3.13.
-except ImportError:
-	from re import error as re_PatternError
 
 from pathspec.patterns.gitignore.base import (
 	GitIgnorePatternError,
@@ -1052,20 +1048,13 @@ class GitIgnoreBasicPatternIssue93Test(TestCase):
 			('[^]', f'^(?s:.+/)?\\[\\^\\]{_DIR_OPT}'),
 			('a[!]', f'^(?s:.+/)?a\\[!\\]{_DIR_OPT}'),
 			('a[^]', f'^(?s:.+/)?a\\[\\^\\]{_DIR_OPT}'),
+			('[z-a]', f'^(?s:.+/)?\\[z\\-a\\]{_DIR_OPT}'),
+			('a[z-a]', f'^(?s:.+/)?a\\[z\\-a\\]{_DIR_OPT}'),
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
 				pattern = GitIgnoreBasicPattern(raw_pattern)
 				self.assertIs(pattern.include, True)
 				self.assertEqual(pattern.regex.pattern, regex)
-
-		# The `re` module fails to compile these.
-		for raw_pattern in [
-			'[z-a]',
-			'a[z-a]',
-		]:
-			with self.subTest(f"p={raw_pattern!r}"):
-				with self.assertRaises(re_PatternError):
-					GitIgnoreBasicPattern(raw_pattern)
 
 	def test_c_3_unclosed(self):
 		"""
