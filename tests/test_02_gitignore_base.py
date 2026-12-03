@@ -227,6 +227,29 @@ class BracketLiteralTest(TestCase):
 										self.assertEqual(spec.match_file(prefix + path), expected, path)
 
 
+class BracketReversedRangeTest(TestCase):
+	"""
+	Test reversed ranges in gitignore bracket expressions.
+	"""
+
+	def test_patterns(self):
+		for factory in [
+			GitIgnoreBasicPattern,
+			GitIgnoreSpecPattern,
+		]:
+			for line in [
+				'[z-a]',
+				'a[z-a]',
+			]:
+				with self.subTest(factory=factory.__name__, line=line):
+					pattern = factory(line, errors='literal')
+					self.assertIsNotNone(pattern.match_file(line))
+					self.assertIsNone(pattern.match_file(line.replace('[z-a]', 'z')))
+					self.assertIsNone(factory(line, errors='null').regex)
+					with self.assertRaises(GitIgnorePatternError):
+						factory(line, errors='raise')
+
+
 class BracketSeparatorTest(TestCase):
 	"""
 	Test path separators (slash) in gitignore bracket expressions.

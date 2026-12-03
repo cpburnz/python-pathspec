@@ -104,5 +104,6 @@ __credits__ = [
 	"anticipate218 <https://github.com/anticipate218>",
 	"Mohamed A. Ali <https://github.com/Mohamedajab>",
 	"jju1s <https://github.com/cig13zs>",
+	"Shashank Yadav <https://github.com/shashank11yadav>",
 ]
 __license__ = "MPL 2.0"
