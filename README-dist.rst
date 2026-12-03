@@ -277,7 +277,7 @@ Change History
 Major changes:
 
 - TODO `Issue #116`_: Change license from MPL-2.0 to dual MIT and MPL-2.0.
-- There have been many bug fixes to more closely match git's behavior. Out of an abundance of caution, the major version has been increased to 2.
+- There have been many bug fixes to handle edge-cases to more closely match git's behavior. Out of an abundance of caution, the major version has been increased to 2.
 
 API changes:
 
@@ -331,8 +331,9 @@ Bug fixes:
 - `Pull #180`_: Treat a negated root-only gitignore pattern (`!/`) as a no-op instead of re-including directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
-- `Pull #188`_: Treat a trailing `**\` as an invalid gitignore pattern.
+- `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
 - `Issue #192`_ / `Pull #193`_: Pattern `[z-a]` raises re.error, Git accepts the pattern.
+
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
 .. _`Pull #123`: https://github.com/cpburnz/python-pathspec/pull/123
