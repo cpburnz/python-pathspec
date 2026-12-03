@@ -30,7 +30,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
-	get_regex_flags,
+	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
 
@@ -117,13 +117,18 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		expr_data: list[HyperscanExprDat] = []
 		exprs: list[bytes] = []
 		for pattern_index, pattern in patterns:
+			if not is_native_compatible(pattern):
+				raise ValueError((
+					f"patterns[{pattern_index}]={pattern!r} is not compatible with the "
+					f"hyperscan backend. Use the simple backend instead."
+				))
+
 			pattern_include = pattern.include
 			assert pattern_include is not None, (pattern_index, pattern)
-			assert pattern.regex is not None, (pattern_index, pattern)
-
-			# Encode regex.
-			assert isinstance(pattern, RegexPattern), pattern
-			regex = pattern.regex.pattern
+			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
+			re_pattern = pattern.regex
+			assert re_pattern is not None, (pattern_index, pattern)
+			regex = re_pattern.pattern
 
 			use_regexes: list[tuple[Union[str, bytes], bool]] = []
 			if isinstance(pattern, GitIgnoreSpecPattern):
@@ -158,10 +163,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 
 			for regex, is_dir_pattern in use_regexes:
 				regex = translate_end_anchor(regex)
-				regex = translate_regex_flags(
-					regex,
-					get_regex_flags(pattern.regex),
-				)
+				regex = translate_regex_flags(regex, re_pattern.flags)
 				if isinstance(regex, bytes):
 					regex_bytes = regex
 				else:

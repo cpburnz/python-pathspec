@@ -13,8 +13,7 @@ from pathspec import (
 from pathspec._backends import (
 	agg)
 from pathspec._backends._utils import (
-	get_regex_flags,
-	has_unsupported_flags,
+	is_native_compatible,
 	supports_regex_flags,
 	translate_regex_flags)
 from pathspec.patterns.gitignore.basic import (
@@ -100,7 +99,7 @@ class RegexFlagsTest(unittest.TestCase):
 		"""
 		for expression, flags, path, no_path in TRANSLATABLE_CASES:
 			for spec_class in (PathSpec, GitIgnoreSpec):
-				with self.subTest(expression=expression, flags=flags, spec_class=spec_class):
+				with self.subTest(expression=expression, flags=flags, spec_class=spec_class.__name__):
 					require_backend('simple')
 					expected = []
 					for backend in BACKENDS:
@@ -121,7 +120,7 @@ class RegexFlagsTest(unittest.TestCase):
 			for spec_class in (PathSpec, GitIgnoreSpec):
 				for backend in (None, 'best'):
 					with self.subTest(expression=expression, flags=flags,
-					                  spec_class=spec_class, backend=backend):
+					                  spec_class=spec_class.__name__, backend=backend):
 						spec = spec_class(
 							[RegexPattern(re.compile(expression, flags), include=True)],
 							backend=backend,
@@ -137,7 +136,7 @@ class RegexFlagsTest(unittest.TestCase):
 			for spec_class in (PathSpec, GitIgnoreSpec):
 				for backend in (None, 'best'):
 					with self.subTest(expression=expression, flags=flags,
-					                  spec_class=spec_class, backend=backend):
+					                  spec_class=spec_class.__name__, backend=backend):
 						spec = spec_class(
 							[RegexPattern(re.compile(expression, flags), include=True)],
 							backend=backend,
@@ -159,9 +158,9 @@ class RegexFlagsTest(unittest.TestCase):
 				for expression, flags, _, _ in UNTRANSLATABLE_CASES:
 					for spec_class in (PathSpec, GitIgnoreSpec):
 						with self.subTest(expression=expression, flags=flags,
-						                  spec_class=spec_class):
+						                  spec_class=spec_class.__name__):
 							patterns = [RegexPattern(re.compile(expression, flags), include=True)]
-							with self.assertRaisesRegex(ValueError, "backend='simple'"):
+							with self.assertRaisesRegex(ValueError, ".*Use the simple backend instead."):
 								spec_class(patterns, backend=backend)
 
 	def test_ordinary_patterns_stay_native(self):
@@ -236,6 +235,72 @@ class RegexFlagsTest(unittest.TestCase):
 				plain_result = PathSpec(patterns, backend=backend).check_file('LOGS/KEEP')
 				self.assertEqual((plain_result.include, plain_result.index), (False, 1))
 
+	def test_foreign_regex_falls_back(self):
+		"""
+		Foreign compiled expressions keep the behavior of their original engine.
+		"""
+		class ForeignRegex:
+			pattern = 'secret'
+
+			def match(self, file):
+				return re.match(self.pattern, file, re.IGNORECASE)
+
+			def search(self, file):
+				return re.search(self.pattern, file, re.IGNORECASE)
+
+		for spec_class in (PathSpec, GitIgnoreSpec):
+			for backend in (None, 'best', 'simple'):
+				with self.subTest(spec_class=spec_class, backend=backend):
+					patterns = [RegexPattern(ForeignRegex(), include=True)]
+					spec = spec_class(patterns, backend=backend)
+					self.assertTrue(spec.match_file('SECRET'))
+					self.assertFalse(spec.match_file('public'))
+					self.assertTrue(type(spec._backend).__name__.startswith('Simple'))
+
+		for backend in ('re2', 'hyperscan'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				for spec_class in (PathSpec, GitIgnoreSpec):
+					with self.subTest(spec_class=spec_class):
+						with self.assertRaisesRegex(ValueError, ".*Use the simple backend instead."):
+							spec_class([RegexPattern(ForeignRegex(), include=True)], backend=backend)
+
+	def test_foreign_re2_options(self):
+		"""
+		Even an RE2 expression cannot be rebuilt without preserving its options.
+		"""
+		require_backend('re2')
+		import re2
+
+		options = re2.Options()
+		options.case_sensitive = False
+		pattern = RegexPattern(re2.compile('secret', options=options), include=True)
+		for spec_class in (PathSpec, GitIgnoreSpec):
+			with self.subTest(spec_class=spec_class):
+				self.assertTrue(spec_class([pattern]).match_file('SECRET'))
+
+	def test_inactive_foreign_regex_stays_native(self):
+		"""
+		A no-op foreign expression must not demote other active patterns.
+		"""
+		class ForeignRegex:
+			def match(self, file):
+				raise AssertionError('inactive expression must not be used')
+
+		patterns = [
+			RegexPattern(ForeignRegex(), include=None),
+			RegexPattern(re.compile('secret'), include=True),
+		]
+		self.assertTrue(all(map(is_native_compatible, patterns)))
+		for backend in ('re2', 'hyperscan'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				for spec_class in (PathSpec, GitIgnoreSpec):
+					with self.subTest(spec_class=spec_class):
+						spec = spec_class(patterns, backend=backend)
+						result = spec.check_file('secret')
+						self.assertEqual((result.include, result.index), (True, 1))
+
 	def test_translate_regex_flags(self):
 		"""
 		Only the flags a native engine understands are prepended.
@@ -281,51 +346,28 @@ class RegexFlagsTest(unittest.TestCase):
 			with self.subTest(flags=flags):
 				self.assertEqual(supports_regex_flags(flags), expected)
 
-	def test_get_regex_flags(self):
+	def test_is_native_compatible(self):
 		"""
-		A pattern that Python did not compile has no flags to translate.
-		"""
-		class ForeignPattern(object):
-			"""
-			A regular expression that was not compiled by the *re* module.
-			"""
-			pattern = '(?i)secret'
-
-		compiled = re.compile('secret', re.IGNORECASE)
-		cases = [
-			(compiled, int(compiled.flags)),
-			(re.compile('secret'), int(re.compile('secret').flags)),
-			('secret', 0),
-			(b'secret', 0),
-			(None, 0),
-			(ForeignPattern(), 0),
-		]
-		for regex, expected in cases:
-			with self.subTest(regex=regex):
-				self.assertEqual(get_regex_flags(regex), expected)
-
-	def test_has_unsupported_flags(self):
-		"""
-		Null patterns and foreign patterns are not reported as unsupported.
+		Null patterns do not require preserving compile flags.
 		"""
 		cases = [
-			([], False),
-			([RegexPattern(None)], False),
-			([RegexPattern(re.compile('secret'), include=True)], False),
-			([RegexPattern(re.compile('secret', re.IGNORECASE), include=True)], False),
-			([RegexPattern(re.compile('secret', re.VERBOSE), include=True)], True),
+			([], True),
+			([RegexPattern(None)], True),
+			([RegexPattern(re.compile('secret'), include=True)], True),
+			([RegexPattern(re.compile('secret', re.IGNORECASE), include=True)], True),
+			([RegexPattern(re.compile('secret', re.VERBOSE), include=True)], False),
 			([
 				RegexPattern(re.compile('secret', re.IGNORECASE), include=True),
 				RegexPattern(re.compile('secret', re.VERBOSE), include=False),
-			], True),
+			], False),
 			([
 				RegexPattern(re.compile('secret', re.IGNORECASE), include=None),
 				RegexPattern(re.compile('secret', re.VERBOSE), include=None),
-			], False),
+			], True),
 		]
 		for patterns, expected in cases:
 			with self.subTest(patterns=patterns):
-				self.assertEqual(has_unsupported_flags(patterns), expected)
+				self.assertEqual(all(map(is_native_compatible, patterns)), expected)
 
 
 if __name__ == '__main__':
