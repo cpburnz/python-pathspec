@@ -444,8 +444,8 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 				elif seg == '**\\' and i < end:
 					# EDGE CASE: Git does not match a root path with `**\` like it does
-					# `**`. A final `**\` is a trailing backslash, which is handled
-					# below as an invalid pattern.
+					# `**`. A final `**\` is a trailing backslash, which is handled below
+					# as an invalid pattern.
 					out_parts.append('(?s:.+)')
 
 				else:

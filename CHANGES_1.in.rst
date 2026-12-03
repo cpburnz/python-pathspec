@@ -60,6 +60,7 @@ Bug fixes:
 - `Pull #180`_: Treat a negated root-only gitignore pattern (`!/`) as a no-op instead of re-including directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
+- `Pull #188`_: Treat a trailing `**\` as an invalid gitignore pattern.
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
 .. _`Pull #123`: https://github.com/cpburnz/python-pathspec/pull/123
@@ -104,6 +105,7 @@ Bug fixes:
 .. _`Pull #181`: https://github.com/cpburnz/python-pathspec/pull/181
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
 .. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
+.. _`Pull #188`: https://github.com/cpburnz/python-pathspec/pull/188
 
 
 1.1.1 (2026-04-26)
