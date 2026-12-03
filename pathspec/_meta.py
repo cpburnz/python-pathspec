@@ -101,5 +101,6 @@ __credits__ = [
 	"Parijat Biswas <https://github.com/parijat1222q>",
 	"Shuyun Yang <https://github.com/liuyinchu>",
 	"Mrunmayee Daware <https://github.com/Mrun25>",
+	"anticipate218 <https://github.com/anticipate218>",
 ]
 __license__ = "MPL 2.0"

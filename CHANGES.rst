@@ -26,7 +26,6 @@ New features:
 
 Bug fixes:
 
-- Preserve overridden ``RegexPattern.match_file()`` implementations when selecting a backend.
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
@@ -61,9 +60,9 @@ Bug fixes:
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Issue #176`_: Normalize redundant interior separators and current-directory components in matching paths, preserving original paths in matching results.
 - `Issue #177`_: Preserve slashes inside gitignore bracket expressions while excluding path separators from their matches.
-- `Pull #180`_: Treat a negated root-only gitignore pattern (``!/``) as a no-op instead of re-including directories.
+- `Pull #180`_: Treat a negated root-only gitignore pattern (`!/`) as a no-op instead of re-including directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
-
+- `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
 .. _`Pull #123`: https://github.com/cpburnz/python-pathspec/pull/123
@@ -107,6 +106,7 @@ Bug fixes:
 .. _`Pull #180`: https://github.com/cpburnz/python-pathspec/pull/180
 .. _`Pull #181`: https://github.com/cpburnz/python-pathspec/pull/181
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
+.. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 
 
 1.1.1 (2026-04-26)
