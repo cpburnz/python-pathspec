@@ -173,8 +173,17 @@ the filesystem. A trailing slash identifies a directory, so a pattern such as
 
 Append ``/`` to paths that you know are directories before passing them to these
 methods. A ``pathlib.Path`` does not preserve a trailing slash, so append it to
-the string representation instead. The entry-based methods, such as
-``match_tree_entries()``, add directory markers automatically.
+the string representation instead. For paths that exist on disk,
+``pathspec.util.append_dir_sep()`` does this for you by checking whether the
+path is a directory::
+
+	>>> from pathlib import Path
+	>>> from pathspec.util import append_dir_sep
+	>>> spec.match_file(append_dir_sep(Path('build')))
+	True
+
+The entry-based methods, such as ``match_tree_entries()``, add directory markers
+automatically.
 
 
 License
