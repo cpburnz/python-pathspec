@@ -61,7 +61,6 @@ Bug fixes:
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Pull #188`_: Treat a trailing `**\` as an invalid gitignore pattern.
-- A directory pattern ending in a run of three or more asterisks (e.g., ``d/***/``) now requires a descendant directory like ``d/**/``, so it no longer matches ``d/`` or its direct files.
 - `Issue #192`_ / `Pull #193`_: Pattern `[z-a]` raises re.error, Git accepts the pattern.
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116

@@ -105,5 +105,6 @@ __credits__ = [
 	"Mohamed A. Ali <https://github.com/Mohamedajab>",
 	"jju1s <https://github.com/cig13zs>",
 	"Shashank Yadav <https://github.com/shashank11yadav>",
+	"Oba Yang <https://github.com/zzoraemon043>",
 ]
 __license__ = "MPL 2.0"

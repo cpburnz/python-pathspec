@@ -61,9 +61,6 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 		- The regular expression override (:class:`str` or :data:`None`).
 		"""
-		# Normalize multi-asterisk segments down to 2.
-		pattern_segs[:] = _collapse_star_runs(pattern_segs)
-
 		if not pattern_segs[0]:
 			# A pattern beginning with a slash ('/') should match relative to the root
 			# directory. Remove the empty first segment to make the pattern relative
@@ -229,6 +226,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 		# Split pattern into segments.
 		orig_segs = _split_pattern(pattern_str)
+
+		# Collapse multi-asterisk segments down to two here for consistency with the
+		# spec pattern.
+		orig_segs = _collapse_star_runs(orig_segs)
 
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.

@@ -97,9 +97,6 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		- The regular expression override (:class:`str` or :data:`None`).
 		"""
-		# Normalize multi-asterisk segments down to 2.
-		pattern_segs[:] = _collapse_star_runs(pattern_segs)
-
 		if not pattern_segs[0]:
 			# A pattern beginning with a slash ('/') should match relative to the root
 			# directory. Remove the empty first segment to make the pattern relative
@@ -273,6 +270,10 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		# Split pattern into segments.
 		orig_segs = _split_pattern(pattern_str)
 
+		# Collapse multi-asterisk segments down to two here because it is required
+		# to check for the terminal directory globstar before normalization.
+		orig_segs = _collapse_star_runs(orig_segs)
+
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.
 		is_dir_pattern = not orig_segs[-1]
@@ -293,14 +294,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		# A terminal directory globstar with a concrete prefix must consume a
 		# descendant segment before the directory marker. Keep this semantic bit
-		# separate from normalized segments, which collapse adjacent ``**``. A run
-		# of three or more asterisks is a globstar too (e.g., ``d/***/``).
-		star_segs = _collapse_star_runs(orig_segs)
+		# separate from normalized segments, which collapse adjacent ``**``.
 		requires_dir_descendant = (
 			is_dir_pattern
-			and len(star_segs) > 2
-			and star_segs[-2] == '**'
-			and any(seg not in ('', '**') for seg in star_segs[:-2])
+			and len(orig_segs) > 2
+			and orig_segs[-2] == '**'
+			and any(seg not in ('', '**') for seg in orig_segs[:-2])
 		)
 
 		# Normalize pattern to make processing easier.
