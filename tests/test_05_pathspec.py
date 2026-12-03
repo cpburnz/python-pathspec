@@ -49,7 +49,6 @@ from pathspec.pattern import (
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec._typing import (
-
 	AnyStr)  # Removed in 3.18.
 from pathspec.util import (
 	TPattern_co,
@@ -86,7 +85,7 @@ class SubTestContext(Protocol[TPattern_co]):
 
 class PathSpecMixin(object):
 	"""
-	The :class:`PathSpecMixin` class provides utility methods used by the tests.
+	Provides utility methods for tests.
 	"""
 
 	def clear_temp_dir(self) -> None:
