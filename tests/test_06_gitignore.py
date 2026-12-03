@@ -62,8 +62,7 @@ class SubTestContext(Protocol):
 
 class GitIgnoreSpecMixin(object):
 	"""
-	The :class:`GitIgnoreSpecMixin` class provides utility methods used by the
-	tests.
+	Provides utility methods for tests.
 	"""
 
 	def parameterize_from_lines(
