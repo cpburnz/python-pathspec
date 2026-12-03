@@ -154,6 +154,38 @@ the files to keep, and exclude files like *.gitignore*, you need to set
 	>>> ignore_files = set(spec.match_tree_files('path/to/directory'))
 
 
+2. Why does a directory-only pattern not match my directory path?
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+``match_file()`` and ``match_files()`` match the supplied paths without checking
+the filesystem. A trailing slash identifies a directory, so a pattern such as
+``build/`` matches ``build/`` and its descendants, but not the bare path
+``build``::
+
+	>>> from pathspec import GitIgnoreSpec
+	>>> spec = GitIgnoreSpec.from_lines(['build/'])
+	>>> spec.match_file('build')
+	False
+	>>> spec.match_file('build/')
+	True
+	>>> spec.match_file('build/output.txt')
+	True
+
+Append ``/`` to paths that you know are directories before passing them to these
+methods. A ``pathlib.Path`` does not preserve a trailing slash, so append it to
+the string representation instead. For paths that exist on disk,
+``pathspec.util.append_dir_sep()`` does this for you by checking whether the
+path is a directory::
+
+	>>> from pathlib import Path
+	>>> from pathspec.util import append_dir_sep
+	>>> spec.match_file(append_dir_sep(Path('build')))
+	True
+
+The entry-based methods, such as ``match_tree_entries()``, add directory markers
+automatically.
+
+
 License
 -------
 
@@ -254,7 +286,6 @@ API changes:
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Patterns no longer match file names with a trailing newline unless the pattern explicitly matches it.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
-
 
 New features:
 
