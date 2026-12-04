@@ -61,6 +61,7 @@ Bug fixes:
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
 - `Issue #192`_ / `Pull #193`_: Pattern `[z-a]` raises re.error, Git accepts the pattern.
+- `Pull #194`_: Escape a leading ':', '.' or '=' in gitignore bracket expressions.
 
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
@@ -109,6 +110,7 @@ Bug fixes:
 .. _`Pull #188`: https://github.com/cpburnz/python-pathspec/pull/188
 .. _`Issue #192`: https://github.com/cpburnz/python-pathspec/issues/192
 .. _`Pull #193`: https://github.com/cpburnz/python-pathspec/pull/193
+.. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
 
 
 1.1.1 (2026-04-26)
