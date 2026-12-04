@@ -503,7 +503,10 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 					if not is_expr_negated:
 						body = body.replace('/', '')
-						if body.startswith('^'):
+						if body.startswith(('^', ':', '.', '=')):
+							# Hyperscan reads a leading ':', '.' or '=' as the start of a POSIX
+							# class ("[:a:]") or collating element ("[.a.]", "[=a=]") and
+							# rejects the regex. Escape it.
 							body = '\\' + body
 						if not body:
 							raise _NeverMatchError()
