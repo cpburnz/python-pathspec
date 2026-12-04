@@ -25,6 +25,16 @@ from pathspec.patterns.gitignore.spec import (
 from .util import (
 	require_backend)
 
+BRACKET_INVALID_CASES: list[tuple[str, list[str], list[str]]] = [
+	('[z-[:bogus:]]', ['[z-[:bogus:]]'], ['z', 'a', ':']),
+	('[z-[:^alpha:]]', ['[z-[:^alpha:]]'], ['z', '0', ':']),
+	('[.-[:bogus:]]', ['[.-[:bogus:]]'], ['.', 'a', ':']),
+]
+"""
+Bracket invalid test cases. With ``errors='literal'`` these match themselves
+literally.
+"""
+
 BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
 	('[a&&b].pdf', ['a.pdf', '&.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
@@ -63,6 +73,17 @@ BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
 	(r'[a\/].txt', ['a.txt'], ['dir/a.txt', 'a/.txt']),
 	('[[:alpha:]/].txt', ['a.txt', 'b.txt'], ['0.txt', 'dir/a.txt']),
 	('[]a/].txt', ['].txt', 'a.txt'], ['b.txt', 'dir/a.txt']),
+	('a[!x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[^x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!]-]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!-x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[.-0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	(r'a[\.-\0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!0-9]b', ['a.b', 'axb', 'dir/a.b', 'dir/axb'], ['a/b', 'dir/a/b']),
+	('a[[:punct:]]b', ['a.b', 'a!b', 'dir/a.b', 'dir/a!b'], ['a/b', 'dir/a/b']),
+	('a[[:graph:]]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[[:print:]]b', ['a.b', 'a b', 'dir/a.b', 'dir/a b'], ['a/b', 'dir/a/b']),
+	('a[[:digit:].]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 ]
 """
 Bracket separator test cases.
@@ -201,7 +222,7 @@ class BracketLiteralTest(TestCase):
 						re.purge()
 						pattern = factory(line, errors=errors)
 
-						for paths, expected in ((matches, True), (misses, False)):
+						for paths, expected in [(matches, True), (misses, False)]:
 							for path in paths:
 								self.assertEqual(
 									bool(pattern.match_file(path)),
@@ -221,10 +242,29 @@ class BracketLiteralTest(TestCase):
 							else:
 								spec = PathSpec.from_lines(style, [line], backend=backend)
 
-							for prefix in ('', 'docs/'):
-								for paths, expected in ((matches, True), (misses, False)):
+							for prefix in ['', 'docs/']:
+								for paths, expected in [(matches, True), (misses, False)]:
 									for path in paths:
 										self.assertEqual(spec.match_file(prefix + path), expected, path)
+
+	def test_3_pattern_invalid(self):
+		for factory in [
+			GitIgnoreBasicPattern,
+			GitIgnoreSpecPattern,
+		]:
+			for line, matches, misses in BRACKET_INVALID_CASES:
+				with self.subTest(factory=factory, line=line):
+					pattern = factory(line, errors='literal')
+					for paths, expected in [(matches, True), (misses, False)]:
+						for path in paths:
+							self.assertEqual(
+								bool(pattern.match_file(path)),
+								expected, path,
+							)
+
+					self.assertIsNone(factory(line, errors='null').regex)
+					with self.assertRaises(GitIgnorePatternError):
+						factory(line, errors='raise')
 
 
 class BracketReversedRangeTest(TestCase):
