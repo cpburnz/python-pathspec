@@ -79,3 +79,17 @@ class BracketSlashTest(unittest.TestCase):
 						spec = GitIgnoreSpec.from_lines(['*', '!' + line], backend=backend)
 						self.assertFalse(spec.match_file('a.b'))
 						self.assertTrue(spec.match_file('a/b'))
+
+	def test_posix_like_body(self):
+		# Git has no "[:a:]" outside of a bracket expression, so "[:a:]" is just a
+		# set of ':' and 'a'. Native backends must not see a POSIX class here.
+		for backend in ('simple', 're2', 'hyperscan'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				for line, char in (('[:alpha:]', 'p'), ('[.a.]', '.'), ('[=a=]', '=')):
+					with self.subTest(line=line):
+						spec = GitIgnoreSpec.from_lines([line, 'x' + line], backend=backend)
+						for path in ('a', char, 'xa', 'x' + char, 'dir/a'):
+							self.assertTrue(spec.match_file(path), path)
+						for path in ('b', 'xb', line):
+							self.assertFalse(spec.match_file(path), path)
