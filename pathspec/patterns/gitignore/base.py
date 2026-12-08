@@ -20,7 +20,7 @@ _BRACKET_TOKEN_REGEX = re.compile((
 	# Escaped character.
 	r'|\\(.)'
 	# POSIX class.
-	r'|\[:(\^?)([^:\]]*):\]'
+	r'|\[:(\^?)([^\]]*):\]'
 	# Literal characters reserved for future regex set operations.
 	r'|([-&\[|~])'
 ), re.DOTALL)

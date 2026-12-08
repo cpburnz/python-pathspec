@@ -899,10 +899,12 @@ class GitIgnoreSpecPatternTest(TestCase):
 		git's treatment of it as a malformed pattern.
 		"""
 		for raw_pattern in [
-			'[[:bogus:]]',
+			'[[::]]',
 			'[[:Alpha:]]',
 			'[[:^alpha:]]',
-			'[[::]]',
+			'[[:al:pha:]]',
+			'[[:alpha:x:]]',
+			'[[:bogus:]]',
 			'a[[:nope:]]',
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
