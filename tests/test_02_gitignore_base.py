@@ -37,6 +37,8 @@ literally.
 
 BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
+	('[[:]draft].md', ['[draft].md', ':draft].md'], ['draft.md', 'xdraft].md']),
+	('[[:x].md', ['[.md', ':.md', 'x.md'], ['a.md', '[[:x].md']),
 	('[a&&b].pdf', ['a.pdf', '&.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a||b].pdf', ['a.pdf', '|.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a~~b].pdf', ['a.pdf', '~.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
@@ -58,6 +60,7 @@ Bracket literal test cases.
 
 BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[a/b].txt', ['a.txt', 'b.txt'], ['c.txt', 'dir/a.txt', 'a/b.txt']),
+	('[[:x/].txt', ['[.txt', ':.txt', 'x.txt'], ['dir/x.txt', 'a.txt']),
 	('[a/b].txt/', ['a.txt/', 'a.txt/file'], ['a.txt', 'dir/a.txt/file']),
 	('dir/[a/b].txt', ['dir/a.txt', 'dir/b.txt'], ['a.txt', 'deep/dir/a.txt']),
 	('/[a/b].txt', ['a.txt', 'b.txt'], ['dir/a.txt', 'a/b.txt']),
