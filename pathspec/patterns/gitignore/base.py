@@ -83,6 +83,48 @@ def _collapse_star_runs(segments: list[str]) -> list[str]:
 	return [_STAR_3P.sub('**', seg) for seg in segments]
 
 
+def _find_bracket_end(pattern: str, start: int) -> int:
+	"""
+	Find the closing bracket of the expression at *start*, or return the end
+	of *pattern* if the expression is unclosed.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	*start* (:class:`int`) is the index to start searching.
+
+	Returns the index of the closing bracket (:class:`int`).
+	"""
+	end = len(pattern)
+	index = start + 1
+	if index < end and pattern[index] in '!^':
+		index += 1
+
+	if index < end and pattern[index] == ']':
+		index += 1
+
+	class_close = -1
+	while index < end and pattern[index] != ']':
+		if pattern[index] == '\\':
+			index += 2
+			continue
+
+		if pattern.startswith('[:', index):
+			if class_close < index + 2:
+				class_close = pattern.find(']', index + 2)
+				if class_close == -1:
+					return end
+
+			# Git treats '[' and ':' as ordinary set members if the first closing
+			# bracket does not complete a POSIX class token.
+			if class_close > index + 2 and pattern[class_close - 1] == ':':
+				index = class_close + 1
+				continue
+
+		index += 1
+
+	return min(index, end)
+
+
 def _has_ending_escape(pattern: str) -> bool:
 	"""
 	Determine whether there is an unpaired backslash ending the segment.
@@ -92,38 +134,6 @@ def _has_ending_escape(pattern: str) -> bool:
 	Returns whether there is an ending escape (:class:`bool`).
 	"""
 	return (len(pattern) - len(pattern.rstrip('\\'))) % 2 == 1
-
-
-def _find_bracket_end(pattern: str, start: int) -> int:
-	"""
-	Find the closing bracket of the expression at *start*, or return the end
-	of *pattern* if the expression is unclosed.
-	"""
-	end = len(pattern)
-	index = start + 1
-	if index < end and pattern[index] in '!^':
-		index += 1
-	if index < end and pattern[index] == ']':
-		index += 1
-
-	posix_close = -1
-	while index < end and pattern[index] != ']':
-		if pattern[index] == '\\':
-			index += 2
-			continue
-		if pattern.startswith('[:', index):
-			if posix_close < index + 2:
-				posix_close = pattern.find(']', index + 2)
-				if posix_close == -1:
-					return end
-			# Git treats '[' and ':' as ordinary set members if the first
-			# closing bracket does not complete a POSIX class token.
-			if posix_close > index + 2 and pattern[posix_close - 1] == ':':
-				index = posix_close + 1
-				continue
-		index += 1
-
-	return min(index, end)
 
 
 def _split_pattern(pattern: str) -> list[str]:

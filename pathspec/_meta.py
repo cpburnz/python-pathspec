@@ -108,5 +108,6 @@ __credits__ = [
 	"Oba Yang <https://github.com/zzoraemon043>",
 	"Manav <https://github.com/manav4u>",
 	"Wentao Tong <https://github.com/tongwentao>",
+	"Mohamed Brahim <https://github.com/wissaaamm>",
 ]
 __license__ = "MPL 2.0"
