@@ -26,9 +26,10 @@ from .util import (
 	require_backend)
 
 BRACKET_INVALID_CASES: list[tuple[str, list[str], list[str]]] = [
-	('[z-[:bogus:]]', ['[z-[:bogus:]]'], ['z', 'a', ':']),
-	('[z-[:^alpha:]]', ['[z-[:^alpha:]]'], ['z', '0', ':']),
 	('[.-[:bogus:]]', ['[.-[:bogus:]]'], ['.', 'a', ':']),
+	('[[:al:pha:]]', ['[[:al:pha:]]'], ['a', ':', 'a]']),
+	('[z-[:^alpha:]]', ['[z-[:^alpha:]]'], ['z', '0', ':']),
+	('[z-[:bogus:]]', ['[z-[:bogus:]]'], ['z', 'a', ':']),
 ]
 """
 Bracket invalid test cases. With ``errors='literal'`` these match themselves
