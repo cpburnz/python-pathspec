@@ -53,6 +53,44 @@ Escaped slash pattern test cases.
 """
 
 
+class BracketReversedRangeTest(TestCase):
+	"""
+	Tests reversed ranges in gitignore bracket expressions.
+	"""
+
+	def test_patterns(self):
+		for line in [
+			'[z-a]',
+			'a[z-a]',
+		]:
+			with self.subTest(line=line):
+				with self.subTest(errors='literal'):
+					pattern = GitIgnoreBasicPattern(line, errors='literal')
+					self.assertIsNotNone(pattern.match_file(line))
+					self.assertIsNone(pattern.match_file(line.replace('[z-a]', 'z')))
+
+				with self.subTest(errors='null'):
+					pattern = GitIgnoreBasicPattern(line, errors='null')
+					self.assertIsNone(pattern.regex)
+
+				with self.subTest(errors='raise'):
+					with self.assertRaises(GitIgnorePatternError):
+						GitIgnoreBasicPattern(line, errors='raise')
+
+
+class ErrorsTest(TestCase):
+	"""
+	Test the ``errors`` parameter.
+	"""
+
+	def test_no_git(self):
+		"""
+		Tests that ``errors='git'`` is not supported.
+		"""
+		with self.assertRaises(ValueError):
+			GitIgnoreBasicPattern("test", errors='git')
+
+
 class GitIgnoreBasicPatternTest(TestCase):
 	"""
 	The :class:`GitIgnoreBasicPatternTest` class tests the :class:`.GitIgnoreBasicPattern`

@@ -3,7 +3,8 @@ This script tests :class:`._GitIgnoreBasePattern`, and well as shared behavior
 of :class:`.GitIgnoreBasicPattern` and :class:`.GitIgnoreSpecPattern`.
 """
 
-import re
+from collections.abc import (
+	Iterator)
 from itertools import (
 	product)
 from unittest import (
@@ -26,7 +27,6 @@ from .util import (
 	require_backend)
 
 BRACKET_INVALID_CASES: list[tuple[str, list[str], list[str]]] = [
-	('[.-[:bogus:]]', ['[.-[:bogus:]]'], ['.', 'a', ':']),
 	('[[:al:pha:]]', ['[[:al:pha:]]'], ['a', ':', 'a]']),
 	('[z-[:^alpha:]]', ['[z-[:^alpha:]]'], ['z', '0', ':']),
 	('[z-[:bogus:]]', ['[z-[:bogus:]]'], ['z', 'a', ':']),
@@ -40,6 +40,7 @@ BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
 	('[[:]draft].md', ['[draft].md', ':draft].md'], ['draft.md', 'xdraft].md']),
 	('[[:x].md', ['[.md', ':.md', 'x.md'], ['a.md', '[[:x].md']),
+	('[.-[:bogus:]]', ['A]', 'b]', '.]'], ['[.-[:bogus:]]', 'z]', 'A']),
 	('[a&&b].pdf', ['a.pdf', '&.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a||b].pdf', ['a.pdf', '|.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a~~b].pdf', ['a.pdf', '~.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
@@ -145,6 +146,23 @@ single globstar (``**``).
 """
 
 
+class GitIgnoreBaseMixin(object):
+	"""
+	Provides utility methods for tests.
+	"""
+
+	@staticmethod
+	def factories() -> Iterator[type[_GitIgnoreBasePattern]]:
+		"""
+		Returns an iterator yielding each :class:`GitIgnoreBasicPattern` and
+		:class:`GitIgnoreSpecPattern`.
+		"""
+		yield from [
+			GitIgnoreBasicPattern,
+			GitIgnoreSpecPattern,
+		]
+
+
 class GitIgnoreBasePatternTest(TestCase):
 	"""
 	Tests the :class:`_GitIgnoreBasePattern` implementation.
@@ -210,55 +228,19 @@ class GitIgnoreBasePatternTest(TestCase):
 				self.assertEqual(_strip_trailing_ws(f'foo{wc}{ending}'), f'foo{wc}')
 
 
-class BracketLiteralTest(TestCase):
+class BracketLiteralTest(GitIgnoreBaseMixin, TestCase):
 	"""
-	Test literal regex set operators in gitignore bracket expressions.
+	Tests literal regex set operators in gitignore bracket expressions.
 	"""
 
-	def test_1_pattern_literals(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line, matches, misses in BRACKET_LITERAL_CASES:
-				for errors in ('literal', 'null', 'raise'):
-					with self.subTest(factory=factory, line=line, errors=errors):
-						re.purge()
-						pattern = factory(line, errors=errors)
+	def test_1_literals(self):
+		for factory, (line, matches, misses) in product(
+			self.factories(), BRACKET_LITERAL_CASES,
+		):
+			for errors in ('literal', 'null', 'raise'):
+				with self.subTest(f=factory, p=line, errors=errors):
+					pattern = factory(line, errors=errors)
 
-						for paths, expected in [(matches, True), (misses, False)]:
-							for path in paths:
-								self.assertEqual(
-									bool(pattern.match_file(path)),
-									expected, path,
-								)
-
-	def test_2_spec_literals(self):
-		for backend in ('simple', 're2', 'hyperscan'):
-			with self.subTest(backend=backend):
-				require_backend(backend)
-				for line, matches, misses in BRACKET_LITERAL_CASES:
-					for style in ('gitignore', None):
-						with self.subTest(line=line, style=style):
-							re.purge()
-							if style is None:
-								spec = GitIgnoreSpec.from_lines([line], backend=backend)
-							else:
-								spec = PathSpec.from_lines(style, [line], backend=backend)
-
-							for prefix in ['', 'docs/']:
-								for paths, expected in [(matches, True), (misses, False)]:
-									for path in paths:
-										self.assertEqual(spec.match_file(prefix + path), expected, path)
-
-	def test_3_pattern_invalid(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line, matches, misses in BRACKET_INVALID_CASES:
-				with self.subTest(factory=factory, line=line):
-					pattern = factory(line, errors='literal')
 					for paths, expected in [(matches, True), (misses, False)]:
 						for path in paths:
 							self.assertEqual(
@@ -266,53 +248,115 @@ class BracketLiteralTest(TestCase):
 								expected, path,
 							)
 
-					self.assertIsNone(factory(line, errors='null').regex)
+	def test_2_invalid(self):
+		for factory, (line, matches, misses) in product(
+			self.factories(), BRACKET_INVALID_CASES,
+		):
+			with self.subTest(f=factory, p=line):
+				pattern = factory(line, errors='literal')
+				for paths, expected in [(matches, True), (misses, False)]:
+					for path in paths:
+						self.assertEqual(
+							bool(pattern.match_file(path)),
+							expected,
+							path,
+						)
+
+				pattern = factory(line, errors='null')
+				self.assertIsNone(pattern.regex)
+
+				with self.assertRaises(GitIgnorePatternError):
+					factory(line, errors='raise')
+
+
+class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
+	"""
+	Tests ranges in gitignore bracket expressions.
+	"""
+
+	def test_1_reverse_1_match(self):
+		"""
+		Test reversed ranges.
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			('[z-a]', ['z'], ['a', 'b', 'y']),
+			('a[z-a]', ['az'], ['aa', 'ab', 'z']),
+			('[az-a]', ['a', 'z'], ['b', 'y']),
+			('[!z-a]', ['a', 'b'], ['z']),
+			('[z-\\a]', ['z'], ['a', '\\']),
+			('[z-/]', ['z'], ['a', '.']),
+			('[a-[:alpha:]]', ['a]', ':]', 'l]'], ['a', 'b]', '[]']),
+		]
+
+		for factory, (raw_pattern, positives, negatives) in product(
+			self.factories(), cases,
+		):
+			with self.subTest(f=factory.__name__, p=raw_pattern):
+				if factory is GitIgnoreSpecPattern:
+					with self.subTest(errors='git'):
+						pattern = factory(raw_pattern, errors='git')
+						for path in positives:
+							self.assertTrue(pattern.match_file(path), path)
+
+						for path in negatives:
+							self.assertFalse(pattern.match_file(path), path)
+
+				with self.subTest(errors='literal'):
+					pattern = factory(raw_pattern, errors='literal')
+					self.assertTrue(pattern.match_file(raw_pattern))
+
+				with self.subTest(errors='null'):
+					pattern = factory(raw_pattern, errors='null')
+					self.assertIsNone(pattern.regex)
+					self.assertIsNone(pattern.include)
+
+				with self.subTest(errors='raise'):
 					with self.assertRaises(GitIgnorePatternError):
-						factory(line, errors='raise')
+						factory(raw_pattern, errors='raise')
 
+	def test_1_reverse_2_no_match(self):
+		"""
+		Test reversed ranges that never match.
+		"""
+		for factory, raw_pattern in product(self.factories(), [
+			'[/-.]',
+		]):
+			with self.subTest(f=factory.__name__, p=raw_pattern):
+				for errors in ('git', 'null'):
+					if errors == 'git' and factory is not GitIgnoreSpecPattern:
+						continue
 
-class BracketReversedRangeTest(TestCase):
-	"""
-	Test reversed ranges in gitignore bracket expressions.
-	"""
+					with self.subTest(errors=errors):
+						pattern = factory(raw_pattern, errors=errors)
+						self.assertIsNone(pattern.regex)
+						self.assertIsNone(pattern.include)
 
-	def test_patterns(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line in [
-				'[z-a]',
-				'a[z-a]',
-			]:
-				with self.subTest(factory=factory.__name__, line=line):
-					pattern = factory(line, errors='literal')
-					self.assertIsNotNone(pattern.match_file(line))
-					self.assertIsNone(pattern.match_file(line.replace('[z-a]', 'z')))
-					self.assertIsNone(factory(line, errors='null').regex)
+				with self.subTest(errors='literal'):
+					pattern = factory(raw_pattern, errors='literal')
+					self.assertTrue(pattern.match_file(raw_pattern))
+
+				with self.subTest(errors='raise'):
 					with self.assertRaises(GitIgnorePatternError):
-						factory(line, errors='raise')
+						factory(raw_pattern, errors='raise')
 
 
-class BracketSeparatorTest(TestCase):
+class BracketSeparatorTest(GitIgnoreBaseMixin, TestCase):
 	"""
-	Test path separators (slash) in gitignore bracket expressions.
+	Tests path separators (slash) in gitignore bracket expressions.
 	"""
 
 	def test_1_patterns(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line, included, excluded in BRACKET_SEP_CASES:
-				with self.subTest(factory=factory.__name__, line=line):
-					pattern = factory(line)
-					for path in included + excluded:
-						self.assertEqual(
-							bool(pattern.match_file(path)),
-							path in included,
-							path,
-						)
+		for factory, (line, included, excluded) in product(
+			self.factories(), BRACKET_SEP_CASES,
+		):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+				for path in included + excluded:
+					self.assertEqual(
+						bool(pattern.match_file(path)),
+						path in included,
+						path,
+					)
 
 	def test_2_negated_rule(self):
 		for backend in ('simple', 're2', 'hyperscan'):
@@ -325,21 +369,22 @@ class BracketSeparatorTest(TestCase):
 				self.assertTrue(spec.match_file('dir/a.txt'))
 
 	def test_2_noop_all_error_modes(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line in ['[/]', 'x[/-/]y', '![/]', 'dir[/]/']:
-				for errors in ('literal', 'null', 'raise'):
-					for text in [line]:
-						with self.subTest(factory=factory.__name__, line=text, errors=errors):
-							if errors == 'raise':
-								with self.assertRaises(GitIgnorePatternError):
-									factory(text, errors=errors)
-							else:
-								pattern = factory(text, errors=errors)
-								self.assertIsNone(pattern.include)
-								self.assertIsNone(pattern.regex)
+		for factory, line in product(self.factories(), [
+			'[/]',
+			'x[/-/]y',
+			'![/]',
+			'dir[/]/',
+		]):
+			for errors in ('literal', 'null', 'raise'):
+				for text in [line]:
+					with self.subTest(f=factory.__name__, p=text, errors=errors):
+						if errors == 'raise':
+							with self.assertRaises(GitIgnorePatternError):
+								factory(text, errors=errors)
+						else:
+							pattern = factory(text, errors=errors)
+							self.assertIsNone(pattern.include)
+							self.assertIsNone(pattern.regex)
 
 	def test_3_backends(self):
 		for backend in ('simple', 're2', 'hyperscan'):
@@ -350,11 +395,11 @@ class BracketSeparatorTest(TestCase):
 						GitIgnoreSpec.from_lines([line], backend=backend),
 						PathSpec.from_lines('gitignore', [line], backend=backend),
 					]:
-						with self.subTest(line=line, spec=type(spec)):
+						with self.subTest(p=line, spec=type(spec)):
 							self.assertEqual(set(spec.match_files(included + excluded, separators=())), set(included))
 
 
-class StarRunTest(TestCase):
+class StarRunTest(GitIgnoreBaseMixin, TestCase):
 	"""
 	Tests asterisk runs against Git's behavior.
 	"""
@@ -364,24 +409,22 @@ class StarRunTest(TestCase):
 		Tests that both gitignore pattern classes treat a segment of asterisks
 		like a double-asterisk.
 		"""
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line, matches, misses in STAR_RUN_CASES:
-				with self.subTest(factory=factory.__name__, line=line):
-					pattern = factory(line)
-					for path in matches:
-						self.assertTrue(pattern.match_file(path), path)
-					for path in misses:
-						self.assertFalse(pattern.match_file(path), path)
+		for factory, (line, matches, misses) in product(
+			self.factories(), STAR_RUN_CASES,
+		):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+				for path in matches:
+					self.assertTrue(pattern.match_file(path), path)
+				for path in misses:
+					self.assertFalse(pattern.match_file(path), path)
 
 	def test_2_gitignore_spec(self):
 		"""
 		Tests that :class:`.GitIgnoreSpec` matches the same paths as Git.
 		"""
 		for line, matches, misses in STAR_RUN_CASES:
-			with self.subTest(line=line):
+			with self.subTest(p=line):
 				spec = GitIgnoreSpec.from_lines([line])
 				for path in matches:
 					self.assertTrue(spec.match_file(path), path)
@@ -389,7 +432,7 @@ class StarRunTest(TestCase):
 					self.assertFalse(spec.match_file(path), path)
 
 
-class TrailingWsTest(TestCase):
+class TrailingWsTest(GitIgnoreBaseMixin, TestCase):
 	"""
 	Tests trailing whitespace stripping against Git's behavior.
 	"""
@@ -406,16 +449,14 @@ class TrailingWsTest(TestCase):
 				self.assertEqual(_strip_trailing_ws(line), expected)
 
 	def test_2_pattern_matching(self):
-		for factory in [
-			GitIgnoreBasicPattern,
-			GitIgnoreSpecPattern,
-		]:
-			for line, filename in TRAILING_WS_CASES:
-				if filename == 'probe':
-					continue
+		for factory, (line, filename) in product(
+			self.factories(), TRAILING_WS_CASES,
+		):
+			if filename == 'probe':
+				continue
 
-				for errors in ('literal', 'null', 'raise'):
-					with self.subTest(factory=factory.__name__, line=line, errors=errors):
-						pattern = factory(line, errors=errors)
-						self.assertIsNotNone(pattern.match_file(filename), filename)
-						self.assertIsNone(pattern.match_file('probe'))
+			for errors in ('literal', 'null', 'raise'):
+				with self.subTest(f=factory.__name__, p=line, errors=errors):
+					pattern = factory(line, errors=errors)
+					self.assertIsNotNone(pattern.match_file(filename), filename)
+					self.assertIsNone(pattern.match_file('probe'))

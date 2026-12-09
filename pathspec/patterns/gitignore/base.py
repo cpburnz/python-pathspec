@@ -15,8 +15,8 @@ from pathspec._typing import (
 	AnyStr)  # Removed in 3.18.
 
 _BRACKET_TOKEN_REGEX = re.compile((
-	# Range, including escaped endpoints, but not the start of a POSIX class.
-	r'(\\.|[^\\])-(?!\[:)(\\.|[^\\])'
+	# Range, including escaped endpoints.
+	r'(\\.|[^\\])-(\\.|[^\\])'
 	# Escaped character.
 	r'|\\(.)'
 	# POSIX class.
@@ -233,7 +233,7 @@ def _strip_trailing_ws(pattern: str) -> str:
 	return pattern[:last_ws]
 
 
-def _sub_bracket_token(match: re.Match[str]) -> str:
+def _sub_bracket_token(match: re.Match[str], git: bool = False) -> str:
 	"""
 	Translate a single token matched by :data:`_BRACKET_TOKEN_REGEX`. A token can
 	be a range (groups 1 and 2), a backslash escaped character (group 3), or a
@@ -241,6 +241,9 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	operator character (group 6).
 
 	*match* (:class:`re.Match`) is the match object.
+
+	*git* (:class:`bool`) is whether to translate a reversed range (e.g., ``z-a``)
+	the way Git does. If :data:`False`, treat it as an invalid regex range.
 
 	Returns the replacement string (:class:`str`).
 	"""
@@ -250,6 +253,15 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	if range_start is not None:
 		assert range_end is not None, match
 		range_start, range_end = range_start[-1], range_end[-1]
+		if git and range_start > range_end:
+			# EDGE CASE: Git treats a reversed range (e.g., "z-a") as only matching
+			# the start character (e.g., "z").
+			if range_start == '/':
+				# EDGE CASE: Git never matches a reversed range starting with a slash.
+				return ''
+			else:
+				return re.escape(range_start)
+
 		if range_start == '/' and range_end == '/':
 			return ''
 		elif range_start == '/':
@@ -298,7 +310,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 		pattern: Union[AnyStr, re.Pattern, None],
 		include: Optional[bool] = None,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'literal', 'null', 'raise']] = None,
 	) -> None:
 		"""
 		Initializes the :class:`_GitIgnoreBasePattern` instance.
@@ -312,8 +324,10 @@ class _GitIgnoreBasePattern(RegexPattern):
 		(:data:`False`), or is a null operation (:data:`None`).
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'null'`` because that is the
-		behavior of Git.
+		the pattern. Default is :data:`None` for the subclass's default.
+
+		-	``'git'``: Handle invalid notation the same way as Git. Only supported by
+			:class:`.GitIgnoreSpecPattern`.
 
 		-	``'literal'``: Most invalid notation will be treated as a literal string.
 			In cases where the gitignore documentation clearly states the pattern
@@ -364,7 +378,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 	@staticmethod
 	def _translate_segment_glob(
 		pattern: str,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['git', 'literal', 'raise'],
 	) -> str:
 		"""
 		Translates the glob pattern to a regular expression. This is used in the
@@ -376,15 +390,19 @@ class _GitIgnoreBasePattern(RegexPattern):
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
 
+		-	``'git'``: Notation that Git accepts despite being invalid (e.g., a
+			reversed range) will be translated the way Git interprets it. Other
+			invalid notation will raise an exception.
+
 		-	``'literal'``: Invalid notation will be treated as a literal string.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
 		Raises :exc:`._PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'raise'``.
+		*errors* is ``'git'`` or ``'raise'``.
 
 		Raises :exc:`._RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'raise'``.
+		and *errors* is ``'git'`` or ``'raise'``.
 
 		Raises :exc:`._TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -479,9 +497,12 @@ class _GitIgnoreBasePattern(RegexPattern):
 					# not, so passing them through verbatim builds a broken regex that
 					# silently mismatches (and warns about a nested set).
 					try:
-						body = _BRACKET_TOKEN_REGEX.sub(_sub_bracket_token, pattern[i:j - 1])
+						body = _BRACKET_TOKEN_REGEX.sub(
+							lambda match: _sub_bracket_token(match, git=errors == 'git'),
+							pattern[i:j - 1],
+						)
 					except _PosixClassError:
-						if errors == 'raise':
+						if errors != 'literal':
 							# EDGE CASE: Git discards patterns with an invalid range notation
 							# or an invalid POSIX class.
 							raise
@@ -517,7 +538,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 					try:
 						re.compile(expr)
 					except re.error as e:  # Renamed to `re.PatternError` in 3.13.
-						if errors == 'raise':
+						if errors != 'literal':
 							raise _RangeNotationError((
 								f"Invalid range notation={pattern[i:j]!r} found in "
 								f"pattern={pattern!r}."
@@ -536,7 +557,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 				else:
 					# Failed to find closing bracket.
-					if errors == 'raise':
+					if errors != 'literal':
 						# Treat invalid range notation as an error.
 						raise _RangeNotationError((
 							f"Invalid range notation={pattern[i:j]!r} found in {pattern=!r}."

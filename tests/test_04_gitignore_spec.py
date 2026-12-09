@@ -56,10 +56,66 @@ Escaped slash test cases.
 """
 
 
+class EscapedSlashTest(TestCase):
+	"""
+	Tests escaped slashes against Git's behavior.
+	"""
+
+	def test_backslash_parity(self):
+		for count in (1, 2, 3, 4):
+			line = 'a' + '\\' * count + '/b'
+			path = 'a' + '\\' * (count // 2) + '/b'
+			other = 'a' + '\\' * (count // 2 + 1) + '/b'
+			with self.subTest(count=count, line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				self.assertIsNotNone(pattern.match_file(path), path)
+				self.assertIsNone(pattern.match_file(other), other)
+
+	def test_failures(self):
+		for line, null_errors, raise_errors in ESCAPED_SLASH_FAIL_CASES:
+			for errors in null_errors:
+				with self.subTest(line=line, errors=errors):
+					pattern = GitIgnoreSpecPattern(line, errors=errors)
+					self.assertIsNone(pattern.regex)
+					self.assertIsNone(pattern.include)
+
+			for errors in raise_errors:
+				with self.subTest(line=line, errors=errors):
+					with self.assertRaises(GitIgnorePatternError):
+						GitIgnoreSpecPattern(line, errors=errors)
+
+	def test_leading_and_terminal_slashes(self):
+		for line in [r'a\/', r'a/**\/', r'a\/b\/']:
+			for errors in (None, 'literal', 'null'):
+				with self.subTest(line=line):
+					pattern = GitIgnoreSpecPattern(line, errors=errors)
+					self.assertIsNone(pattern.regex)
+
+			with self.subTest(line=line, errors='raise'):
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreSpecPattern(line, errors='raise')
+
+		# An escaped leading slash is literal, rather than a root anchor.
+		pattern = GitIgnoreSpecPattern(r'\/b')
+		self.assertIsNone(pattern.match_file('b'))
+		self.assertIsNone(pattern.match_file('a/b'))
+
+	def test_pattern_matching(self):
+		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
+			with self.subTest(line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				for path in included + excluded:
+					with self.subTest(path=path):
+						self.assertEqual(
+							bool(pattern.match_file(path)),
+							path in included,
+							path,
+						)
+
+
 class GitIgnoreSpecPatternTest(TestCase):
 	"""
-	The :class:`GitIgnoreSpecPatternTest` class tests the :class:`.GitIgnoreSpecPattern`
-	implementation.
+	Tests the ``GitIgnoreSpecPattern`` implementation.
 	"""
 
 	def test_00_empty(self):
@@ -67,8 +123,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		Tests an empty pattern.
 		"""
 		regex, include = GitIgnoreSpecPattern.pattern_to_regex('')
-		self.assertIsNone(include)
 		self.assertIsNone(regex)
+		self.assertIsNone(include)
 
 	def test_01_absolute(self):
 		"""
@@ -124,8 +180,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		This should NOT match any file (according to git check-ignore v2.4.1).
 		"""
 		regex, include = GitIgnoreSpecPattern.pattern_to_regex('/')
-		self.assertIsNone(include)
 		self.assertIsNone(regex)
+		self.assertIsNone(include)
 
 	def test_01_absolute_root_2_negate(self):
 		"""
@@ -134,8 +190,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		This should NOT match any file (according to git check-ignore v2.43.0).
 		"""
 		regex, include = GitIgnoreSpecPattern.pattern_to_regex('!/')
-		self.assertIsNone(include)
 		self.assertIsNone(regex)
+		self.assertIsNone(include)
 
 	def test_01_absolute_root_2_double_asterisk(self):
 		"""
@@ -153,8 +209,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		self.assertEqual(equiv_regex, regex)
 
 		reject_regex, include = GitIgnoreSpecPattern.pattern_to_regex('/')
-		self.assertIsNone(include)
 		self.assertNotEqual(reject_regex, regex)
+		self.assertIsNone(include)
 
 		equiv_regex, include = GitIgnoreSpecPattern.pattern_to_regex('**')
 		self.assertTrue(include)
@@ -225,8 +281,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		Tests a comment pattern.
 		"""
 		regex, include = GitIgnoreSpecPattern.pattern_to_regex('# Cork soakers.')
-		self.assertIsNone(include)
 		self.assertIsNone(regex)
+		self.assertIsNone(include)
 
 	def test_02_ignore(self):
 		"""
@@ -909,8 +965,8 @@ class GitIgnoreSpecPatternTest(TestCase):
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
 				pattern = GitIgnoreSpecPattern(raw_pattern)
-				self.assertIs(pattern.include, None)
-				self.assertIs(pattern.regex, None)
+				self.assertIsNone(pattern.regex)
+				self.assertIsNone(pattern.include)
 
 	def test_13_bracket_escape(self):
 		"""
@@ -1191,15 +1247,13 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		for raw_pattern in [
 			'[!]',
 			'[^]',
-			'[z-a]',
 			'a[!]',
 			'a[^]',
-			'a[z-a]',
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
 				pattern = GitIgnoreSpecPattern(raw_pattern)
-				self.assertIs(pattern.include, None)
-				self.assertIs(pattern.regex, None)
+				self.assertIsNone(pattern.regex)
+				self.assertIsNone(pattern.include)
 
 	def test_c_3_unclosed(self):
 		"""
@@ -1222,8 +1276,8 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
 				pattern = GitIgnoreSpecPattern(raw_pattern)
-				self.assertIs(pattern.include, None)
-				self.assertIs(pattern.regex, None)
+				self.assertIsNone(pattern.regex)
+				self.assertIsNone(pattern.include)
 
 
 class GitIgnoreSpecPatternIssue150Test(TestCase):
@@ -1272,60 +1326,3 @@ class GitIgnoreSpecPatternIssue150Test(TestCase):
 			for ending in ('', '\n', '\r\n'):
 				with self.subTest(raw=raw, ending=ending):
 					self.assertTrue(GitIgnoreSpecPattern(raw + ending).match_file(name))
-
-
-class EscapedSlashTest(TestCase):
-	"""
-	Tests escaped slashes against Git's behavior.
-	"""
-
-	def test_backslash_parity(self):
-		for count in (1, 2, 3, 4):
-			line = 'a' + '\\' * count + '/b'
-			path = 'a' + '\\' * (count // 2) + '/b'
-			other = 'a' + '\\' * (count // 2 + 1) + '/b'
-			with self.subTest(count=count, line=line):
-				pattern = GitIgnoreSpecPattern(line)
-				self.assertIsNotNone(pattern.match_file(path), path)
-				self.assertIsNone(pattern.match_file(other), other)
-
-	def test_failures(self):
-		for line, null_errors, raise_errors in ESCAPED_SLASH_FAIL_CASES:
-			for errors in null_errors:
-				with self.subTest(line=line, errors=errors):
-					pattern = GitIgnoreSpecPattern(line, errors=errors)
-					self.assertIsNone(pattern.regex)
-					self.assertIsNone(pattern.include)
-
-			for errors in raise_errors:
-				with self.subTest(line=line, errors=errors):
-					with self.assertRaises(GitIgnorePatternError):
-						GitIgnoreSpecPattern(line, errors=errors)
-
-	def test_leading_and_terminal_slashes(self):
-		for line in [r'a\/', r'a/**\/', r'a\/b\/']:
-			for errors in (None, 'literal', 'null'):
-				with self.subTest(line=line):
-					pattern = GitIgnoreSpecPattern(line, errors=errors)
-					self.assertIsNone(pattern.regex)
-
-			with self.subTest(line=line, errors='raise'):
-				with self.assertRaises(GitIgnorePatternError):
-					GitIgnoreSpecPattern(line, errors='raise')
-
-		# An escaped leading slash is literal, rather than a root anchor.
-		pattern = GitIgnoreSpecPattern(r'\/b')
-		self.assertIsNone(pattern.match_file('b'))
-		self.assertIsNone(pattern.match_file('a/b'))
-
-	def test_pattern_matching(self):
-		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
-			with self.subTest(line=line):
-				pattern = GitIgnoreSpecPattern(line)
-				for path in included + excluded:
-					with self.subTest(path=path):
-						self.assertEqual(
-							bool(pattern.match_file(path)),
-							path in included,
-							path,
-						)

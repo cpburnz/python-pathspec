@@ -19,6 +19,8 @@ from pathspec._typing import (
 	AnyStr,
 	override)
 
+from .test_02_gitignore_base import (
+	BRACKET_LITERAL_CASES)
 from .test_05_pathspec import (
 	PathSpecMixin,
 	SubTestContext)
@@ -160,6 +162,23 @@ class BracketExprTest(SpecsMixin, TestCase):
 						line,
 					]:
 						self.assertFalse(spec.match_file(path), path)
+
+
+class BracketLiteralTest(SpecsMixin, TestCase):
+	"""
+	Tests literal regex set operators in gitignore bracket expressions.
+	"""
+
+	def test_1_literals(self):
+		for line, matches, misses in BRACKET_LITERAL_CASES:
+			for sub_test in self.specs_from_lines([
+				line,
+			], sub_params=dict(line=line)):
+				with sub_test() as spec:
+					for prefix in ['', 'docs/']:
+						for paths, expected in [(matches, True), (misses, False)]:
+							for path in paths:
+								self.assertEqual(spec.match_file(prefix + path), expected, path)
 
 
 class MatchFilesTest(SpecsMixin, TestCase):

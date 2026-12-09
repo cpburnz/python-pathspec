@@ -180,7 +180,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		cls,
 		pattern: AnyStr,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'literal', 'null', 'raise']] = None,
 	) -> tuple[Optional[AnyStr], Optional[bool]]:
 		"""
 		Convert the pattern into a regular expression.
@@ -189,8 +189,11 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		regular expression.
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'null'`` because that is the
-		behavior of Git.
+		the pattern. Default is :data:`None` for ``'git'``.
+
+		-	``'git'``: Invalid notation will be handled the same way as Git. This is
+			nearly identical to ``'null'``, except reversed range (e.g., ``[z-a]``)
+			only matches its start character (e.g., ``z``).
 
 		-	``'literal'``: Most invalid notation will be treated as a literal
 			string. In cases where the gitignore documentation clearly states the
@@ -225,14 +228,14 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		del pattern
 
 		if errors is None:
-			errors = 'null'
-		elif errors not in ('literal', 'null', 'raise'):
+			errors = 'git'
+		elif errors not in ('git', 'literal', 'null', 'raise'):
 			raise ValueError(f"{errors=!r} is not a valid value.")
 
-		seg_errors: Literal['literal', 'raise']
+		seg_errors: Literal['git', 'literal', 'raise']
 		if errors == 'null':
 			seg_errors = 'raise'
-		elif errors in ('literal', 'raise'):
+		elif errors in ('git', 'literal', 'raise'):
 			seg_errors = errors
 		else:
 			assert_unreachable(f"Failed to map {errors=!r} to seg_errors.")
@@ -361,7 +364,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 	@classmethod
 	def __translate_segments(
 		cls,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['git', 'literal', 'raise'],
 		is_dir_pattern: bool,
 		pattern_segs: list[str],
 		requires_dir_descendant: bool,
@@ -371,6 +374,10 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
+
+		-	``'git'``: Notation that Git accepts despite being invalid (e.g., a
+			reversed range) will be translated the way Git interprets it. Other
+			invalid notation will raise an exception.
 
 		-	``'literal'``: Invalid notation will be treated as a literal string.
 
