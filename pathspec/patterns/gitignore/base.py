@@ -310,7 +310,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 		pattern: Union[AnyStr, re.Pattern, None],
 		include: Optional[bool] = None,
 		*,
-		errors: Optional[Literal['git', 'literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'legacy', 'null', 'raise']] = None,
 	) -> None:
 		"""
 		Initializes the :class:`_GitIgnoreBasePattern` instance.
@@ -329,9 +329,8 @@ class _GitIgnoreBasePattern(RegexPattern):
 		-	``'git'``: Handle invalid notation the same way as Git. Only supported by
 			:class:`.GitIgnoreSpecPattern`.
 
-		-	``'literal'``: Most invalid notation will be treated as a literal string.
-			In cases where the gitignore documentation clearly states the pattern
-			should never match, a null-operation will be returned.
+		-	``'legacy'``: Handle invalid notation the same way as previous versions
+			of this library. Only supported by :class:`.GitIgnoreBasicPattern`.
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -378,7 +377,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 	@staticmethod
 	def _translate_segment_glob(
 		pattern: str,
-		errors: Literal['git', 'literal', 'raise'],
+		errors: Literal['git', 'legacy', 'raise'],
 	) -> str:
 		"""
 		Translates the glob pattern to a regular expression. This is used in the
@@ -394,15 +393,15 @@ class _GitIgnoreBasePattern(RegexPattern):
 			reversed range) will be translated the way Git interprets it. Other
 			invalid notation will raise an exception.
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
+		-	``'legacy'``: An unclosed bracket expression will be treated as a
+			literal. Other invalid notation will raise an exception.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
-		Raises :exc:`._PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'git'`` or ``'raise'``.
+		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
 
-		Raises :exc:`._RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'git'`` or ``'raise'``.
+		Raises :exc:`._RangeNotationError` when an invalid range notation is found,
+		except for an unclosed bracket expression when *errors* is ``'legacy'``.
 
 		Raises :exc:`._TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -502,15 +501,8 @@ class _GitIgnoreBasePattern(RegexPattern):
 							pattern[i:j - 1],
 						)
 					except _PosixClassError:
-						if errors != 'literal':
-							# EDGE CASE: Git discards patterns with an invalid range notation
-							# or an invalid POSIX class.
-							raise
-						else:
-							# Treat the whole bracket expression as a literal.
-							regex += re.escape(pattern[bracket_start:j])
-							i = j
-							continue
+						# EDGE CASE: Git discards patterns with an invalid POSIX class.
+						raise
 
 					if is_expr_negated:
 						# Negated expressions must also exclude the path separator. Preserve
@@ -538,16 +530,10 @@ class _GitIgnoreBasePattern(RegexPattern):
 					try:
 						re.compile(expr)
 					except re.error as e:  # Renamed to `re.PatternError` in 3.13.
-						if errors != 'literal':
-							raise _RangeNotationError((
-								f"Invalid range notation={pattern[i:j]!r} found in "
-								f"pattern={pattern!r}."
-							)) from e
-						else:
-							# Treat the whole bracket expression as a literal.
-							regex += re.escape(pattern[bracket_start:j])
-							i = j
-							continue
+						raise _RangeNotationError((
+							f"Invalid range notation={pattern[i:j]!r} found in "
+							f"pattern={pattern!r}."
+						)) from e
 
 					# Add regex bracket expression to regex result.
 					regex += expr
@@ -557,14 +543,14 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 				else:
 					# Failed to find closing bracket.
-					if errors != 'literal':
+					if errors != 'legacy':
 						# Treat invalid range notation as an error.
 						raise _RangeNotationError((
 							f"Invalid range notation={pattern[i:j]!r} found in {pattern=!r}."
 						))
 					else:
-						# Treat opening bracket as a bracket literal instead of as an
-						# expression.
+						# EDGE CASE: Previous versions of this library treated the opening
+						# bracket as a literal instead of as an expression.
 						regex += '\\['
 
 			else:

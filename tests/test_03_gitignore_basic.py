@@ -3,6 +3,10 @@ This script tests :class:`.GitIgnoreBasicPattern`.
 """
 
 import re
+from collections.abc import (
+	Iterator)
+from typing import (
+	Literal)
 from unittest import (
 	TestCase)
 
@@ -27,9 +31,9 @@ ESCAPED_SLASH_FAIL_CASES: list[tuple[
 	list[GitIgnoreErrorHint],
 	list[GitIgnoreErrorHint],
 ]] = [
-	('\\', [None, 'literal', 'null'], ['raise']),
-	('a\\', [None, 'literal', 'null'], ['raise']),
-	('**\\', [None, 'literal', 'null'], ['raise']),
+	('\\', ['null'], [None, 'legacy', 'raise']),
+	('a\\', ['null'], [None, 'legacy', 'raise']),
+	('**\\', ['null'], [None, 'legacy', 'raise']),
 ]
 """
 Escaped slash failure test cases.
@@ -53,7 +57,22 @@ Escaped slash pattern test cases.
 """
 
 
-class BracketReversedRangeTest(TestCase):
+class GitIgnoreBasicMixin(object):
+	"""
+	Provides utility methods for tests.
+	"""
+
+	@staticmethod
+	def errors() -> Iterator[Literal['legacy', 'null', 'raise']]:
+		"""
+		Get the errors values for :class:`.GitIgnoreBasicPattern`.
+
+		Returns an iterator yielding the error values (:class:`str`).
+		"""
+		yield from ('legacy', 'null', 'raise')
+
+
+class BracketReversedRangeTest(GitIgnoreBasicMixin, TestCase):
 	"""
 	Tests reversed ranges in gitignore bracket expressions.
 	"""
@@ -63,19 +82,15 @@ class BracketReversedRangeTest(TestCase):
 			'[z-a]',
 			'a[z-a]',
 		]:
-			with self.subTest(line=line):
-				with self.subTest(errors='literal'):
-					pattern = GitIgnoreBasicPattern(line, errors='literal')
-					self.assertIsNotNone(pattern.match_file(line))
-					self.assertIsNone(pattern.match_file(line.replace('[z-a]', 'z')))
+			for errors in self.errors():
+				with self.subTest(line=line, errors=errors):
+					if errors == 'null':
+						pattern = GitIgnoreBasicPattern(line, errors=errors)
+						self.assertIsNone(pattern.regex)
 
-				with self.subTest(errors='null'):
-					pattern = GitIgnoreBasicPattern(line, errors='null')
-					self.assertIsNone(pattern.regex)
-
-				with self.subTest(errors='raise'):
-					with self.assertRaises(GitIgnorePatternError):
-						GitIgnoreBasicPattern(line, errors='raise')
+					else:
+						with self.assertRaises(GitIgnorePatternError):
+							GitIgnoreBasicPattern(line, errors=errors)
 
 
 class ErrorsTest(TestCase):
@@ -91,7 +106,7 @@ class ErrorsTest(TestCase):
 			GitIgnoreBasicPattern("test", errors='git')
 
 
-class GitIgnoreBasicPatternTest(TestCase):
+class GitIgnoreBasicPatternTest(GitIgnoreBasicMixin, TestCase):
 	"""
 	The :class:`GitIgnoreBasicPatternTest` class tests the :class:`.GitIgnoreBasicPattern`
 	implementation.
@@ -683,22 +698,23 @@ class GitIgnoreBasicPatternTest(TestCase):
 		"""
 		Test a backslash on a line by itself.
 		"""
-		for errors in ('literal', 'null'):
-			with self.subTest(f"{errors=}"):
-				pattern = GitIgnoreBasicPattern('\\', errors=errors)
-				self.assertIsNone(pattern.regex, pattern)
-				self.assertIsNone(pattern.include, pattern)
+		for errors in self.errors():
+			with self.subTest(errors=errors):
+				if errors == 'null':
+					pattern = GitIgnoreBasicPattern('\\', errors=errors)
+					self.assertIsNone(pattern.regex, pattern)
+					self.assertIsNone(pattern.include, pattern)
 
-		with self.subTest('errors=raise'):
-			with self.assertRaises(GitIgnorePatternError):
-				_pattern = GitIgnoreBasicPattern('\\', errors='raise')
+				else:
+					with self.assertRaises(GitIgnorePatternError):
+						GitIgnoreBasicPattern('\\', errors=errors)
 
 	def test_09_single_exclamation_mark_fail(self):
 		"""
 		Test an exclamation mark on a line by itself.
 		"""
-		for errors in ('literal', 'null', 'raise'):
-			with self.subTest(f"{errors=}"):
+		for errors in self.errors():
+			with self.subTest(errors=errors):
 				pattern = GitIgnoreBasicPattern('!', errors=errors)
 				self.assertIsNone(pattern.regex)
 				self.assertIsNone(pattern.include)
@@ -1080,19 +1096,26 @@ class GitIgnoreBasicPatternIssue93Test(TestCase):
 		"""
 		Test patterns with invalid range notation.
 		"""
-		# The basic pattern treats invalid range notation as a literal.
+		# The basic pattern treats an unclosed bracket expression as a literal.
 		for raw_pattern, regex in [
 			('[!]', f'^(?s:.+/)?\\[!\\]{_DIR_OPT}'),
 			('[^]', f'^(?s:.+/)?\\[\\^\\]{_DIR_OPT}'),
 			('a[!]', f'^(?s:.+/)?a\\[!\\]{_DIR_OPT}'),
 			('a[^]', f'^(?s:.+/)?a\\[\\^\\]{_DIR_OPT}'),
-			('[z-a]', f'^(?s:.+/)?\\[z\\-a\\]{_DIR_OPT}'),
-			('a[z-a]', f'^(?s:.+/)?a\\[z\\-a\\]{_DIR_OPT}'),
 		]:
 			with self.subTest(f"p={raw_pattern!r}"):
 				pattern = GitIgnoreBasicPattern(raw_pattern)
 				self.assertIs(pattern.include, True)
 				self.assertEqual(pattern.regex.pattern, regex)
+
+		# The basic pattern raises on other invalid range notation.
+		for raw_pattern in [
+			'[z-a]',
+			'a[z-a]',
+		]:
+			with self.subTest(f"p={raw_pattern!r}"):
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreBasicPattern(raw_pattern)
 
 	def test_c_3_unclosed(self):
 		"""
@@ -1167,7 +1190,7 @@ class GitIgnoreBasicPatternIssue150Test(TestCase):
 					self.assertTrue(GitIgnoreBasicPattern(raw + ending).match_file(name))
 
 
-class EscapedSlashTest(TestCase):
+class EscapedSlashTest(GitIgnoreBasicMixin, TestCase):
 	"""
 	Tests escaped slashes against Git's behavior.
 	"""
@@ -1197,7 +1220,8 @@ class EscapedSlashTest(TestCase):
 
 	def test_leading_and_terminal_slashes(self):
 		for line in [r'\/a', r'a\/', r'a/**\/', r'a\/b\/']:
-			for errors in (None, 'literal', 'null', 'raise',):
+			for errors in self.errors():
+				with self.subTest(line=line, errors=errors):
 					pattern = GitIgnoreBasicPattern(line, errors=errors)
 					self.assertIsNotNone(pattern.regex)
 

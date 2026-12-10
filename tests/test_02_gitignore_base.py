@@ -7,6 +7,8 @@ from collections.abc import (
 	Iterator)
 from itertools import (
 	product)
+from typing import (
+	Literal)
 from unittest import (
 	TestCase)
 
@@ -26,21 +28,19 @@ from pathspec.patterns.gitignore.spec import (
 from .util import (
 	require_backend)
 
-BRACKET_INVALID_CASES: list[tuple[str, list[str], list[str]]] = [
-	('[[:al:pha:]]', ['[[:al:pha:]]'], ['a', ':', 'a]']),
-	('[z-[:^alpha:]]', ['[z-[:^alpha:]]'], ['z', '0', ':']),
-	('[z-[:bogus:]]', ['[z-[:bogus:]]'], ['z', 'a', ':']),
+BRACKET_INVALID_CASES: list[str] = [
+	'[[:al:pha:]]',
+	'[z-[:^alpha:]]',
+	'[z-[:bogus:]]',
 ]
 """
-Bracket invalid test cases. With ``errors='literal'`` these match themselves
-literally.
+Bracket invalid test cases.
 """
 
 BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
 	('[[:]draft].md', ['[draft].md', ':draft].md'], ['draft.md', 'xdraft].md']),
 	('[[:x].md', ['[.md', ':.md', 'x.md'], ['a.md', '[[:x].md']),
-	('[.-[:bogus:]]', ['A]', 'b]', '.]'], ['[.-[:bogus:]]', 'z]', 'A']),
 	('[a&&b].pdf', ['a.pdf', '&.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a||b].pdf', ['a.pdf', '|.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[a~~b].pdf', ['a.pdf', '~.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
@@ -53,7 +53,6 @@ BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[--0].pdf', ['-.pdf', '..pdf', '0.pdf'], ['1.pdf', '/.pdf']),
 	('[a-c--].pdf', ['a.pdf', 'c.pdf', '-.pdf'], ['d.pdf', '+.pdf']),
 	('[!a-c--].pdf', ['d.pdf', '+.pdf'], ['a.pdf', 'c.pdf', '-.pdf']),
-	('[[:digit:]--].pdf', ['0.pdf', '-.pdf'], ['a.pdf', '+.pdf']),
 	('[a-c--e].pdf', ['a.pdf', '-.pdf', '..pdf', 'e.pdf'], ['f.pdf', '+.pdf']),
 ]
 """
@@ -152,6 +151,25 @@ class GitIgnoreBaseMixin(object):
 	"""
 
 	@staticmethod
+	def errors(
+		factory: type[_GitIgnoreBasePattern],
+	) -> Iterator[Literal['git', 'legacy', 'null', 'raise']]:
+		"""
+		Get the errors values for the factory.
+
+		*factory* (:class:`type` of :class:`_GitIgnoreBasePattern`) is the pattern
+		class.
+
+		Returns an iterator yielding the error values (:class:`str`).
+		"""
+		if factory is GitIgnoreBasicPattern:
+			yield from ('legacy', 'null', 'raise')
+		elif factory is GitIgnoreSpecPattern:
+			yield from ('git', 'null', 'raise')
+		else:
+			raise ValueError(f"{factory=!r}")
+
+	@staticmethod
 	def factories() -> Iterator[type[_GitIgnoreBasePattern]]:
 		"""
 		Returns an iterator yielding each :class:`GitIgnoreBasicPattern` and
@@ -237,8 +255,8 @@ class BracketLiteralTest(GitIgnoreBaseMixin, TestCase):
 		for factory, (line, matches, misses) in product(
 			self.factories(), BRACKET_LITERAL_CASES,
 		):
-			for errors in ('literal', 'null', 'raise'):
-				with self.subTest(f=factory, p=line, errors=errors):
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=line, errors=errors):
 					pattern = factory(line, errors=errors)
 
 					for paths, expected in [(matches, True), (misses, False)]:
@@ -249,24 +267,16 @@ class BracketLiteralTest(GitIgnoreBaseMixin, TestCase):
 							)
 
 	def test_2_invalid(self):
-		for factory, (line, matches, misses) in product(
-			self.factories(), BRACKET_INVALID_CASES,
-		):
-			with self.subTest(f=factory, p=line):
-				pattern = factory(line, errors='literal')
-				for paths, expected in [(matches, True), (misses, False)]:
-					for path in paths:
-						self.assertEqual(
-							bool(pattern.match_file(path)),
-							expected,
-							path,
-						)
+		for factory, line in product(self.factories(), BRACKET_INVALID_CASES):
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=line, errors=errors):
+					if errors in ('git', 'null'):
+						pattern = factory(line, errors='null')
+						self.assertIsNone(pattern.regex)
 
-				pattern = factory(line, errors='null')
-				self.assertIsNone(pattern.regex)
-
-				with self.assertRaises(GitIgnorePatternError):
-					factory(line, errors='raise')
+					else:
+						with self.assertRaises(GitIgnorePatternError):
+							factory(line, errors=errors)
 
 
 class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
@@ -291,28 +301,23 @@ class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
 		for factory, (raw_pattern, positives, negatives) in product(
 			self.factories(), cases,
 		):
-			with self.subTest(f=factory.__name__, p=raw_pattern):
-				if factory is GitIgnoreSpecPattern:
-					with self.subTest(errors='git'):
-						pattern = factory(raw_pattern, errors='git')
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=raw_pattern, errors=errors):
+					if errors == 'git':
+						pattern = factory(raw_pattern, errors=errors)
 						for path in positives:
 							self.assertTrue(pattern.match_file(path), path)
 
 						for path in negatives:
 							self.assertFalse(pattern.match_file(path), path)
 
-				with self.subTest(errors='literal'):
-					pattern = factory(raw_pattern, errors='literal')
-					self.assertTrue(pattern.match_file(raw_pattern))
+					elif errors == 'null':
+						pattern = factory(raw_pattern, errors=errors)
+						self.assertIsNone(pattern.regex)
 
-				with self.subTest(errors='null'):
-					pattern = factory(raw_pattern, errors='null')
-					self.assertIsNone(pattern.regex)
-					self.assertIsNone(pattern.include)
-
-				with self.subTest(errors='raise'):
-					with self.assertRaises(GitIgnorePatternError):
-						factory(raw_pattern, errors='raise')
+					else:
+						with self.assertRaises(GitIgnorePatternError):
+							factory(raw_pattern, errors=errors)
 
 	def test_1_reverse_2_no_match(self):
 		"""
@@ -321,23 +326,51 @@ class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
 		for factory, raw_pattern in product(self.factories(), [
 			'[/-.]',
 		]):
-			with self.subTest(f=factory.__name__, p=raw_pattern):
-				for errors in ('git', 'null'):
-					if errors == 'git' and factory is not GitIgnoreSpecPattern:
-						continue
-
-					with self.subTest(errors=errors):
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=raw_pattern, errors=errors):
+					if errors in ('git', 'null'):
 						pattern = factory(raw_pattern, errors=errors)
 						self.assertIsNone(pattern.regex)
-						self.assertIsNone(pattern.include)
 
-				with self.subTest(errors='literal'):
-					pattern = factory(raw_pattern, errors='literal')
-					self.assertTrue(pattern.match_file(raw_pattern))
+					else:
+						with self.assertRaises(GitIgnorePatternError):
+							factory(raw_pattern, errors=errors)
 
-				with self.subTest(errors='raise'):
-					with self.assertRaises(GitIgnorePatternError):
-						factory(raw_pattern, errors='raise')
+	def test_2_parse_1_valid(self):
+		"""
+		Test how valid ranges are parsed, including where they end and whether a
+		'-' is literal.
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			# A '-' at the start or end of the expression is literal.
+			('[-a]', ['a', '-'], ['b']),
+			('[a-]', ['a', '-'], ['b']),
+			# A '-' after a range is literal.
+			('[a-c-e]', ['b', '-', 'e'], ['d']),
+			# A '-' at the start or end is literal next to a POSIX class.
+			('[[:digit:]-]', ['5', '-'], ['a']),
+			('[-[:digit:]]', ['5', '-'], ['a']),
+			# POSIX classes can be next to each other.
+			('[[:alpha:][:digit:]]', ['a', 'Z', '5'], ['-', '[']),
+			# A leading ']' can start a range.
+			('[]-a]', [']', '^', 'a'], ['b']),
+			# A range can end with an escaped character.
+			('[#-\\]]', ['#', 'A', ']'], ['^']),
+			# An escaped character can start a range.
+			('[\\#-%]', ['#', '$', '%'], ['&']),
+		]
+
+		for factory, (raw_pattern, positives, negatives) in product(
+			self.factories(), cases,
+		):
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=raw_pattern, errors=errors):
+					pattern = factory(raw_pattern, errors=errors)
+					for path in positives:
+						self.assertTrue(pattern.match_file(path), path)
+
+					for path in negatives:
+						self.assertFalse(pattern.match_file(path), path)
 
 
 class BracketSeparatorTest(GitIgnoreBaseMixin, TestCase):
@@ -375,15 +408,15 @@ class BracketSeparatorTest(GitIgnoreBaseMixin, TestCase):
 			'![/]',
 			'dir[/]/',
 		]):
-			for errors in ('literal', 'null', 'raise'):
+			for errors in self.errors(factory):
 				for text in [line]:
 					with self.subTest(f=factory.__name__, p=text, errors=errors):
 						if errors == 'raise':
 							with self.assertRaises(GitIgnorePatternError):
 								factory(text, errors=errors)
+
 						else:
 							pattern = factory(text, errors=errors)
-							self.assertIsNone(pattern.include)
 							self.assertIsNone(pattern.regex)
 
 	def test_3_backends(self):
@@ -455,7 +488,7 @@ class TrailingWsTest(GitIgnoreBaseMixin, TestCase):
 			if filename == 'probe':
 				continue
 
-			for errors in ('literal', 'null', 'raise'):
+			for errors in self.errors(factory):
 				with self.subTest(f=factory.__name__, p=line, errors=errors):
 					pattern = factory(line, errors=errors)
 					self.assertIsNotNone(pattern.match_file(filename), filename)

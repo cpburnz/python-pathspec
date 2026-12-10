@@ -285,12 +285,13 @@ API changes:
 - Removed: `Pattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Patterns no longer match file names with a trailing newline unless the pattern explicitly matches it.
+- `GitIgnoreBasicPattern` raises `GitIgnorePatternError` instead of `re.error` for invalid range notation (e.g., `[z-a]`).
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
 
 New features:
 
 - `Issue #126`_: `.iter_tree_files()` / `.iter_tree_entries()` methods now have a *subdir* parameter to allow traversing only part of the tree.
-- `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled.
+- `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled: `'git'` (default for `GitIgnoreSpecPattern`) handles them the same way as Git, `'legacy'` (default for `GitIgnoreBasicPattern`) handles them the same way as previous versions, `'null'` discards the pattern, and `'raise'` raises `GitIgnorePatternError`.
 
 Bug fixes:
 

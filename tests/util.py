@@ -41,7 +41,7 @@ from pathspec.util import (
 	TStrPath,
 	TreeEntry)
 
-GitIgnoreErrorHint = Optional[Literal['literal', 'null', 'raise']]
+GitIgnoreErrorHint = Optional[Literal['git', 'legacy', 'null', 'raise']]
 """
 Type hint for the "errors" argument.
 """

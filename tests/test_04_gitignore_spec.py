@@ -28,10 +28,10 @@ ESCAPED_SLASH_FAIL_CASES: list[tuple[
 	list[GitIgnoreErrorHint],
 	list[GitIgnoreErrorHint],
 ]] = [
-	('\\', [None, 'literal', 'null'], ['raise']),
-	('a\\', [None, 'literal', 'null'], ['raise']),
-	('**\\', [None, 'literal', 'null'], ['raise']),
-	('a/**\\', [None, 'literal', 'null'], ['raise']),
+	('\\', [None, 'git', 'null'], ['raise']),
+	('a\\', [None, 'git', 'null'], ['raise']),
+	('**\\', [None, 'git', 'null'], ['raise']),
+	('a/**\\', [None, 'git', 'null'], ['raise']),
 ]
 """
 Escaped slash failure test cases.
@@ -86,7 +86,7 @@ class EscapedSlashTest(TestCase):
 
 	def test_leading_and_terminal_slashes(self):
 		for line in [r'a\/', r'a/**\/', r'a\/b\/']:
-			for errors in (None, 'literal', 'null'):
+			for errors in (None, 'git', 'null'):
 				with self.subTest(line=line):
 					pattern = GitIgnoreSpecPattern(line, errors=errors)
 					self.assertIsNone(pattern.regex)
@@ -731,7 +731,7 @@ class GitIgnoreSpecPatternTest(TestCase):
 		"""
 		Test a backslash on a line by itself.
 		"""
-		for errors in ('literal', 'null'):
+		for errors in ('git', 'null'):
 			with self.subTest(f"{errors=}"):
 				pattern = GitIgnoreSpecPattern('\\', errors=errors)
 				self.assertIsNone(pattern.include)
@@ -745,7 +745,7 @@ class GitIgnoreSpecPatternTest(TestCase):
 		"""
 		Test an exclamation mark on a line by itself.
 		"""
-		for errors in ('literal', 'null', 'raise'):
+		for errors in ('git', 'null', 'raise'):
 			with self.subTest(f"{errors=}"):
 				pattern = GitIgnoreSpecPattern('!', errors=errors)
 				self.assertIsNone(pattern.include)

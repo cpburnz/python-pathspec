@@ -140,7 +140,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		cls,
 		pattern: AnyStr,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['legacy', 'null', 'raise']] = None,
 	) -> tuple[Optional[AnyStr], Optional[bool]]:
 		"""
 		Convert the pattern into a regular expression.
@@ -149,12 +149,13 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		regular expression.
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'literal'`` because that is
-		historic behavior of this library.
+		the pattern. Default is :data:`None` for ``'legacy'``.
 
-		-	``'literal'``: Most invalid notation will be treated as a literal
-			string. In cases where the gitignore documentation clearly states the
-			pattern should never match, a null-operation will be returned.
+		-	``'legacy'``: Invalid notation will be handled the same way as previous
+			versions of this library. An unclosed bracket expression (e.g., ``[`` or
+			``[!]``) will be treated as a literal string. A bracket expression that
+			can only match a slash (e.g., ``[/]``) will result in a null-operation.
+			Other invalid notation will raise a :exc:`.GitIgnorePatternError`.
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -185,14 +186,14 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		del pattern
 
 		if errors is None:
-			errors = 'literal'
-		elif errors not in ('literal', 'null', 'raise'):
+			errors = 'legacy'
+		elif errors not in ('legacy', 'null', 'raise'):
 			raise ValueError(f"{errors=!r} is not a valid value.")
 
-		seg_errors: Literal['literal', 'raise']
+		seg_errors: Literal['legacy', 'raise']
 		if errors == 'null':
 			seg_errors = 'raise'
-		elif errors in ('literal', 'raise'):
+		elif errors in ('legacy', 'raise'):
 			seg_errors = errors
 		else:
 			assert_unreachable(f"Failed to map {errors=!r} to seg_errors.")
@@ -263,10 +264,17 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 				regex_parts = cls.__translate_segments(
 					seg_errors, is_dir_pattern, pattern_segs,
 				)
-			except (
+			except _NeverMatchError as e:
 				# EDGE CASE: A bracket containing only slashes cannot match a path
 				# component.
-				_NeverMatchError,
+				if errors == 'raise':
+					raise GitIgnorePatternError((
+						f"Invalid git pattern: {original_pattern!r}"
+					)) from e  # GitIgnorePatternError
+				else:
+					return (None, None)
+
+			except (
 				# EDGE CASE: Git discards patterns with an invalid range notation or an
 				# invalid POSIX class.
 				_PosixClassError,
@@ -275,7 +283,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 				# never matches.
 				_TrailingBackslashError,
 			) as e:
-				if errors == 'raise':
+				if errors in ('legacy', 'raise'):
 					raise GitIgnorePatternError((
 						f"Invalid git pattern: {original_pattern!r}"
 					)) from e  # GitIgnorePatternError
@@ -302,7 +310,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 	@classmethod
 	def __translate_segments(
 		cls,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['legacy', 'raise'],
 		is_dir_pattern: bool,
 		pattern_segs: list[str],
 	) -> list[str]:
@@ -312,7 +320,8 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
+		-	``'legacy'``: An unclosed bracket expression will be treated as a
+			literal. Other invalid notation will raise an exception.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
@@ -322,11 +331,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		*pattern_segs* (:class:`list` of :class:`str`) contains the pattern
 		segments.
 
-		Raises :exc:`_PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'literal'``.
+		Raises :exc:`_PosixClassError` when an invalid POSIX class is found.
 
-		Raises :exc:`_RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'literal'``.
+		Raises :exc:`_RangeNotationError` when an invalid range notation is found,
+		except for an unclosed bracket expression when *errors* is ``'legacy'``.
 
 		Raises :exc:`_TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -380,8 +388,6 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 				else:
 					# Match segment glob pattern.
-					# - EDGE CASE: The gitignore docs defer to *fnmatch(3)* which treats
-					#   invalid range notation as a literal.
 					out_parts.append(cls._translate_segment_glob(seg, errors))
 
 				if i == end:

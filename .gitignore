@@ -16,3 +16,6 @@ MANIFEST
 !.github/
 !.gitignore
 !.readthedocs.yaml
+
+# Patch files.
+*.patch

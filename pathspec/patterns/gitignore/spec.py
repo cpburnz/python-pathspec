@@ -35,7 +35,7 @@ from .base import (
 _DIR_MARK = 'ps_d'
 """
 The regex group name for the directory marker. This is only used by
-:class:`GitIgnoreSpec`.
+:class:`~pathspec.GitIgnoreSpec`.
 """
 
 _DIR_MARK_CG = f'(?P<{_DIR_MARK}>/)'
@@ -180,7 +180,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		cls,
 		pattern: AnyStr,
 		*,
-		errors: Optional[Literal['git', 'literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'null', 'raise']] = None,
 	) -> tuple[Optional[AnyStr], Optional[bool]]:
 		"""
 		Convert the pattern into a regular expression.
@@ -194,10 +194,6 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		-	``'git'``: Invalid notation will be handled the same way as Git. This is
 			nearly identical to ``'null'``, except reversed range (e.g., ``[z-a]``)
 			only matches its start character (e.g., ``z``).
-
-		-	``'literal'``: Most invalid notation will be treated as a literal
-			string. In cases where the gitignore documentation clearly states the
-			pattern should never match, a null-operation will be returned.
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -229,13 +225,13 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		if errors is None:
 			errors = 'git'
-		elif errors not in ('git', 'literal', 'null', 'raise'):
+		elif errors not in ('git', 'null', 'raise'):
 			raise ValueError(f"{errors=!r} is not a valid value.")
 
-		seg_errors: Literal['git', 'literal', 'raise']
+		seg_errors: Literal['git', 'raise']
 		if errors == 'null':
 			seg_errors = 'raise'
-		elif errors in ('git', 'literal', 'raise'):
+		elif errors in ('git', 'raise'):
 			seg_errors = errors
 		else:
 			assert_unreachable(f"Failed to map {errors=!r} to seg_errors.")
@@ -364,7 +360,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 	@classmethod
 	def __translate_segments(
 		cls,
-		errors: Literal['git', 'literal', 'raise'],
+		errors: Literal['git', 'raise'],
 		is_dir_pattern: bool,
 		pattern_segs: list[str],
 		requires_dir_descendant: bool,
@@ -379,8 +375,6 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			reversed range) will be translated the way Git interprets it. Other
 			invalid notation will raise an exception.
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
-
 		-	``'raise'``: Invalid notation will raise an exception.
 
 		*is_dir_pattern* (:class:`bool`) is whether the pattern is a directory
@@ -393,11 +387,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		directory globstar must consume a descendant segment before the directory
 		marker.
 
-		Raises :exc:`._PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'literal'``.
+		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
 
-		Raises :exc:`._RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'literal'``.
+		Raises :exc:`._RangeNotationError` when an invalid range notation is found.
 
 		Raises :exc:`._TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
