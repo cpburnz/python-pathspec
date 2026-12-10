@@ -9,10 +9,13 @@ from typing import (
 	Any,
 	Optional)  # Replaced by `X | None` in 3.10.
 from unittest import (
-	TestCase)
+	TestCase,
+	mock)
 
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
+from pathspec._backends.hyperscan._base import (
+	compat_convert_utf8)
 from pathspec._typing import (
 	AnyStr,
 	override)
@@ -161,3 +164,90 @@ class HyperscanDoubleShuftiBugTest(SpecsMixin, TestCase):
 				self.assertTrue(spec.match_file('src/components/widgets/a.o'))
 				self.assertTrue(spec.match_file('src/components/widgets/Makefile'))
 				self.assertFalse(spec.match_file('src/components/widgets/a.c'))
+
+
+class HyperscanUtf8Test(SpecsMixin, TestCase):
+	"""
+	Tests for non-ASCII (multibyte UTF-8) characters in patterns.
+
+	Hyperscan before 0.9.1 on Linux rejects a regex containing a multibyte UTF-8
+	character ("Expression is not valid UTF-8"). For those versions, the
+	hyperscan backends convert non-ASCII characters to ``\\x{...}`` escapes with
+	:func:`compat_convert_utf8` (see
+	<https://github.com/darvid/python-hyperscan/issues/274>). Every backend is
+	tested so the hyperscan backend is compared against the others.
+	"""
+
+	CASES: list[tuple[list[str], list[str], list[str]]] = [
+		# (lines, paths that match, paths that do not match)
+		# 2-byte character.
+		(['café.txt'], ['café.txt', 'docs/café.txt'], ['cafe.txt', 'café.txt.bak']),
+		# 3-byte characters in a directory pattern.
+		(['文档/'], ['文档/a.txt', 'x/文档/b.txt'], ['文本/a.txt', 'a.txt']),
+		# 4-byte character after a wildcard.
+		(['*😀'], ['a😀', 'dir/😀'], ['a😁', '😀a']),
+		# A single-character wildcard matches one character, not one byte.
+		(['f?.txt'], ['fé.txt', 'f中.txt', 'f😀.txt'], ['f.txt', 'fé中.txt']),
+		# Bracket set.
+		(['[éè]x'], ['éx', 'èx'], ['ex', 'ëx']),
+		# Bracket range.
+		(['[à-ä].md'], ['à.md', 'ã.md', 'ä.md'], ['a.md', 'å.md']),
+		# Negated bracket set.
+		(['[!é]z'], ['ez', '中z'], ['éz']),
+		# Escaped character.
+		(['\\é'], ['é', 'a/é'], ['e']),
+		# Negation.
+		(['*.txt', '!naïve.txt'], ['a.txt', 'naive.txt'], ['naïve.txt']),
+		# Inner globstar.
+		(
+			['données/**/résumé.pdf'],
+			['données/résumé.pdf', 'données/a/b/résumé.pdf'],
+			['donnees/résumé.pdf', 'données/resume.pdf'],
+		),
+	]
+
+	def _check_cases(self) -> None:
+		"""
+		Check :attr:`CASES` against every backend.
+		"""
+		for lines, matches, non_matches in self.CASES:
+			for sub_test in self.specs_from_lines(lines, sub_params={'lines': lines}):
+				with sub_test() as spec:
+					for path in matches:
+						self.assertTrue(spec.match_file(path), path)
+					for path in non_matches:
+						self.assertFalse(spec.match_file(path), path)
+
+	def test_01_patterns(self):
+		"""
+		Test non-ASCII characters in patterns with the installed hyperscan.
+		"""
+		self._check_cases()
+
+	def test_02_compat_patterns(self):
+		"""
+		Test non-ASCII characters in patterns with the conversion used for
+		hyperscan before 0.9.1. The hyperscan version is patched so the conversion
+		is tested with any installed hyperscan.
+		"""
+		# NOTE: Parenthesized context managers require Python 3.10.
+		with mock.patch('pathspec._backends.hyperscan.pathspec.HS_VERSION', (0, 9, 0)):
+			with mock.patch('pathspec._backends.hyperscan.gitignore.HS_VERSION', (0, 9, 0)):
+				self._check_cases()
+
+	def test_03_compat_convert_utf8(self):
+		"""
+		Test :func:`compat_convert_utf8` converts non-ASCII characters to escapes,
+		and leaves ASCII alone.
+		"""
+		for regex, expected in [
+			('abc', b'abc'),
+			('é', b'\\x{E9}'),
+			('中', b'\\x{4E2D}'),
+			('😀', b'\\x{1F600}'),
+			('[à-ä]', b'[\\x{E0}-\\x{E4}]'),
+			('\\.', b'\\.'),
+			('\\é', b'\\x{E9}'),
+		]:
+			with self.subTest(regex=regex):
+				self.assertEqual(compat_convert_utf8(regex), expected)
