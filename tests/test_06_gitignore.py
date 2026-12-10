@@ -759,3 +759,27 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 				includes = get_includes(results)
 				debug = debug_results(spec, results)
 				self.assertEqual(includes, set(), debug)
+
+
+class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):
+	"""
+	The :class:`GitIgnoreSpecIssue139Test` class tests the :class:`.GitIgnoreSpec`
+	implementation for issue #139.
+	"""
+
+	def test_1(self):
+		"""
+		Test that glob-stars match newlines in names.
+		"""
+		for pattern, path in [
+			("target", "line\nbreak/target"),
+			("*/target", "line\nbreak/target"),
+			("**/target", "line\nbreak/target"),
+			("root/*/target", "root/line\nbreak/target"),
+			("root/**/target", "root/line\nbreak/target"),
+			("*/target", "\n/target"),
+			("**/target", "\n/target"),
+		]:
+			for sub_test in self.specs_from_lines([pattern]):
+				with sub_test() as spec:
+					self.assertTrue(spec.match_file(path))

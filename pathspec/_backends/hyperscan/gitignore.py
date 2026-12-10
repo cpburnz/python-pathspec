@@ -283,7 +283,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 
 		return None
 
-
 	@override
 	def __on_match(
 		self,

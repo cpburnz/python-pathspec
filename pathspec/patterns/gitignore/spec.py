@@ -121,7 +121,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				return (None, _DIR_MARK_CG)
 			else:
 				# The pattern "**" will match every path. Special case this pattern.
-				return (None, '.')
+				return (None, '(?s:.)')
 
 		elif (
 			seg_count == 2
@@ -130,7 +130,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		):
 			# The pattern "*" will be normalized to "**/*" and will match every
 			# path. Special case this pattern for efficiency.
-			return (None, '.')
+			return (None, '(?s:.)')
 
 		elif (
 			seg_count == 3
@@ -298,12 +298,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
-					out_parts.append('^(?:.+/)?')
+					out_parts.append('^(?s:.+/)?')
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?:/.+)?')
+					out_parts.append('(?s:/.+)?')
 					need_slash = True
 
 				else:

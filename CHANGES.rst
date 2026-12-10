@@ -8,9 +8,11 @@ Change History
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
+.. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 
 
