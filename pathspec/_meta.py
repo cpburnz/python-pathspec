@@ -66,5 +66,6 @@ __credits__ = [
 	"Kadir Can Ozden <https://github.com/bysiber>",
 	"Henry Schreiner <https://github.com/henryiii>",
 	"Yilei <https://github.com/yilei>",
+	"m815 <https://github.com/marco8154>",
 ]
 __license__ = "MPL 2.0"

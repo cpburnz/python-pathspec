@@ -13,10 +13,13 @@ from contextlib import (
 from functools import (
 	partial)
 from typing import (
+	Any,
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
-	Optional)  # Replaced by `X | None` in 3.10.
+	Optional,  # Replaced by `X | None` in 3.10.
+	Protocol)
 from unittest import (
-	SkipTest)
+	SkipTest,
+	TestCase)
 
 from pathspec.backend import (
 	BackendNamesHint,
@@ -50,27 +53,38 @@ The backend parameters.
 """
 
 
-class GitIgnoreSpecTest(unittest.TestCase):
+class SubTestContext(Protocol):
+	def __call__(self) -> AbstractContextManager[GitIgnoreSpec]:
+		...
+
+
+class GitIgnoreSpecMixin(object):
 	"""
-	The :class:`GitIgnoreSpecTest` class tests the :class:`.GitIgnoreSpec` class.
+	Provides utility methods for tests.
 	"""
 
-	def parameterize_from_lines(
+	def specs_from_lines(
 		self,
 		lines: Iterable[AnyStr],
-	) -> Iterator[Callable[[], AbstractContextManager[GitIgnoreSpec]]]:
+		sub_params: Optional[dict[str, Any]] = None,
+	) -> Iterator[SubTestContext]:
 		"""
 		Parameterize `GitIgnoreSpec.from_lines()` for each backend and configuration
-		to begin a subtest.
-
-		*pattern_factory* (:class:`str`) is the pattern factory.
+		to begin a subtest. This is used to test the behavior of every backend.
+		Every backend should be tested when testing anything related to patterns.
 
 		*lines* (:class:`Iterable` of :class:`str`) yields the lines.
 
-		Returns an :class:`Iterator` yielding each context for the
+		*sub_params* (:class:`dict`) contains additional parameters for the
+		subtest.
+
+		Yields each subtest context (:class:`SubTestContext`) for the
 		:class:`GitIgnoreSpec`.
 		"""
-		lines = list(lines)
+		use_lines = list(lines)
+
+		if sub_params is None:
+			sub_params = {}
 
 		configs: list[tuple[
 			str, BackendNamesHint, Optional[Callable[[Sequence[Pattern]], _Backend]]
@@ -135,24 +149,80 @@ class GitIgnoreSpecTest(unittest.TestCase):
 			try:
 				require_backend(backend)
 			except SkipTest:
-				with self.subTest(label):
+				with self.subTest(label, **sub_params):
 					raise
 				continue
 
 			@contextmanager
 			def _sub_test(
-				backend=backend,
-				backend_factory=backend_factory,
-				label=label,
+				_backend=backend,
+				_backend_factory=backend_factory,
+				_label=label,
 			):
-				with self.subTest(label):
-					yield GitIgnoreSpec.from_lines(
-						lines,
-						backend=backend,
-						_test_backend_factory=backend_factory,
-					)
+				has_error = False
+				with self.subTest(_label, **sub_params):
+					try:
+						spec = GitIgnoreSpec.from_lines(
+							use_lines,
+							backend=_backend,
+							_test_backend_factory=_backend_factory,
+						)
+					except Exception:
+						has_error = True
+						raise
+
+					yield spec
+
+				if has_error:
+					raise Exception("Subtest failed.")
 
 			yield _sub_test
+
+	def specs_from_lines_simple(
+		self,
+		lines: Iterable[AnyStr],
+		sub_params: Optional[dict[str, Any]] = None,
+	) -> Iterator[SubTestContext]:
+		"""
+		Parameterize `GitIgnoreSpec.from_lines()` for each backend and configuration
+		to begin a subtest. This should be used to test behavior unrelated to
+		backends and patterns.
+
+		*lines* (:class:`Iterable` of :class:`str`) yields the lines.
+
+		*sub_params* (:class:`dict`) contains additional parameters for the
+		subtest.
+
+		Yields each subtest context (:class:`SubTestContext`) for the
+		:class:`GitIgnoreSpec`.
+		"""
+		use_lines = list(lines)
+
+		if sub_params is None:
+			sub_params = {}
+
+		@contextmanager
+		def _sub_test():
+			has_error = False
+			with self.subTest("simple", **sub_params):
+				try:
+					spec = GitIgnoreSpec.from_lines(use_lines, backend='simple')
+				except Exception:
+					has_error = True
+					raise
+
+				yield spec
+
+			if has_error:
+				raise Exception("Subtest failed.")
+
+		yield _sub_test
+
+
+class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
+	"""
+	The :class:`GitIgnoreSpecTest` class tests the :class:`.GitIgnoreSpec` class.
+	"""
 
 	def test_01_reversed_args(self):
 		"""
@@ -176,7 +246,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test directory exclusions.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.txt',
 			'!test1/',
 		]):
@@ -209,7 +279,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test file exclusions.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.txt',
 			'!b.txt',
 		]):
@@ -243,7 +313,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.yaml',
 			'!*.yaml/',
 		]):
@@ -280,7 +350,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'!*.yaml/',
 			'*.yaml',
 		]):
@@ -317,7 +387,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.yaml',
 			'!dir.yaml',
 		]):
@@ -353,7 +423,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/",
 		]):
 			with sub_test() as spec:
@@ -387,7 +457,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/",
 		]):
 			with sub_test() as spec:
@@ -421,7 +491,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/*",
 		]):
 			with sub_test() as spec:
@@ -455,7 +525,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/**",
 		]):
 			with sub_test() as spec:
@@ -489,7 +559,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test including all files and excluding a directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*',
 			'!product_dir/',
 		]):
@@ -512,7 +582,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test excluding files in a directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.log',
 			'!important/*.log',
 			'trace.*',
@@ -544,7 +614,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test using a double asterisk pattern.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"**",
 		]):
 			with sub_test() as spec:
@@ -569,7 +639,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test include directory should override exclude file.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*',  # Ignore all files by default
 			'!*/',  # but scan all directories
 			'!*.txt',  # Text files
@@ -604,7 +674,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test issue 81 whitelist, scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/**",
@@ -631,7 +701,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test issue 81 whitelist, scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/*",
@@ -658,7 +728,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test issue 81 whitelist, scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/",
@@ -682,7 +752,7 @@ class GitIgnoreSpecTest(unittest.TestCase):
 		"""
 		Test an empty list of patterns.
 		"""
-		for sub_test in self.parameterize_from_lines([]):
+		for sub_test in self.specs_from_lines([]):
 			with sub_test() as spec:
 				files = {'foo'}
 				results = list(spec.check_files(files))

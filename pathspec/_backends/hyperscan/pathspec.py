@@ -26,21 +26,30 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
-	enumerate_patterns)
+	enumerate_patterns,
+	is_native_compatible,
+	translate_end_anchor,
+	translate_regex_flags)
 
 from .base import (
 	hyperscan_error)
 from ._base import (
 	HS_FLAGS,
+	HS_USE_VECTORED_MODE,
+	HS_VERSION,
+	HS_VERSION_0_9_1,
 	HyperscanExprDat,
-	HyperscanExprDebug)
+	HyperscanExprDebug,
+	compat_convert_utf8)
 
 
 class HyperscanPsBackend(_Backend):
 	"""
 	The :class:`HyperscanPsBackend` class is the :module:`hyperscan`
 	implementation used by :class:`~pathspec.pathspec.PathSpec` for matching
-	files. The Hyperscan database uses block mode for matching files.
+	files. The Hyperscan database uses block mode for matching files, or vectored
+	mode for hyperscan versions affected by the Vectorscan 5.4.12 double-shufti
+	bug (see :data:`HS_USE_VECTORED_MODE`).
 	"""
 
 	def __init__(
@@ -59,9 +68,6 @@ class HyperscanPsBackend(_Backend):
 		if hyperscan is None:
 			assert hyperscan_error is not None, (hyperscan, hyperscan_error)
 			raise hyperscan_error
-
-		if patterns and not isinstance(patterns[0], RegexPattern):
-			raise TypeError(f"{patterns[0]=!r} must be a RegexPattern.")
 
 		use_patterns = enumerate_patterns(
 			patterns, filter=True, reverse=False,
@@ -147,29 +153,42 @@ class HyperscanPsBackend(_Backend):
 		expr_data: list[HyperscanExprDat] = []
 		exprs: list[bytes] = []
 		for pattern_index, pattern in patterns:
-			assert pattern.include is not None, (pattern_index, pattern)
-			assert pattern.regex is not None, (pattern_index, pattern)
+			if not is_native_compatible(pattern):
+				raise ValueError((
+					f"patterns[{pattern_index}]={pattern!r} is not compatible with the "
+					f"hyperscan backend. Use the simple backend instead."
+				))
+
+			pattern_include = pattern.include
+			assert pattern_include is not None, (pattern_index, pattern)
+			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
+			re_pattern = pattern.regex
+			assert re_pattern is not None, (pattern_index, pattern)
 
 			# Encode regex.
-			assert isinstance(pattern, RegexPattern), pattern
-			regex = pattern.regex.pattern
+			regex = translate_end_anchor(re_pattern.pattern)
+			regex = translate_regex_flags(regex, re_pattern.flags)
 
 			if isinstance(regex, bytes):
 				regex_bytes = regex
 			else:
 				assert isinstance(regex, str), regex
-				regex_bytes = regex.encode('utf8')
+				if HS_VERSION >= HS_VERSION_0_9_1:
+					regex_bytes = regex.encode('utf8')
+				else:
+					# Convert unicode for older version of hyperscan.
+					regex_bytes = compat_convert_utf8(regex)
 
 			if debug:
 				expr_data.append(HyperscanExprDebug(
-					include=pattern.include,
+					include=pattern_include,
 					index=pattern_index,
 					is_dir_pattern=False,
 					regex=regex,
 				))
 			else:
 				expr_data.append(HyperscanExprDat(
-					include=pattern.include,
+					include=pattern_include,
 					index=pattern_index,
 					is_dir_pattern=False,
 				))
@@ -212,7 +231,10 @@ class HyperscanPsBackend(_Backend):
 			return (None, None)
 
 		self._out = (None, -1)
-		db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+		if HS_USE_VECTORED_MODE:
+			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+		else:
+			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
 		out_index: Optional[int]
 		out_include, out_index = self._out
@@ -229,7 +251,12 @@ class HyperscanPsBackend(_Backend):
 		Returns the database (:class:`hyperscan.Database`).
 		"""
 		assert hyperscan is not None, (hyperscan, hyperscan_error)
-		return hyperscan.Database(mode=hyperscan.HS_MODE_BLOCK)
+		if HS_USE_VECTORED_MODE:
+			mode = hyperscan.HS_MODE_VECTORED
+		else:
+			mode = hyperscan.HS_MODE_BLOCK
+
+		return hyperscan.Database(mode=mode)
 
 	def __on_match(
 		self,

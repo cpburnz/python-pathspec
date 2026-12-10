@@ -2,6 +2,18 @@ Change History
 ==============
 
 
+1.1.2 (TBD)
+------------------
+
+Bug fixes:
+
+- Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
+
+
+.. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
+
+
 1.1.1 (2026-04-26)
 ------------------
 
