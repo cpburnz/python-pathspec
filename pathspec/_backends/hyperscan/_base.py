@@ -43,9 +43,29 @@ HS_VERSION: tuple[int, int, int]  # type: ignore[no-redef]
 The hyperscan version tuple.
 """
 
+HS_VERSION_0_7_23 = (0, 7, 23)
+"""
+The hyperscan version tuple for version 0.7.23. This is the first version to
+bundle Vectorscan 5.4.12, which misses matches for end-anchored patterns in
+block mode (double-shufti bug). The last good version is 0.7.21 (0.7.22 was not
+released).
+
+See <https://github.com/cpburnz/python-pathspec/issues/196>.
+"""
+
 HS_VERSION_0_9_1 = (0, 9, 1)
 """
 The hyperscan version tuple for version 0.9.1.
+"""
+
+HS_USE_VECTORED_MODE: bool = HS_VERSION >= HS_VERSION_0_7_23
+"""
+Whether to use vectored mode instead of block mode for the Hyperscan database.
+Vectored mode is used for hyperscan versions affected by the Vectorscan 5.4.12
+double-shufti bug because it avoids the bug. Unaffected versions use block mode.
+
+TODO: Once a hyperscan release bundles Vectorscan 5.4.13+, exclude its version
+from this guard (see <https://github.com/darvid/python-hyperscan/pull/278>).
 """
 
 

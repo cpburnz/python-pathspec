@@ -66,6 +66,7 @@ Bug fixes:
 - `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
 - `Issue #192`_ / `Pull #193`_: Pattern `[z-a]` raises re.error, Git accepts the pattern.
 - `Pull #194`_: Escape a leading ':', '.' or '=' in gitignore bracket expressions.
+- `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
@@ -115,6 +116,7 @@ Bug fixes:
 .. _`Issue #192`: https://github.com/cpburnz/python-pathspec/issues/192
 .. _`Pull #193`: https://github.com/cpburnz/python-pathspec/pull/193
 .. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
+.. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 
 
 1.1.1 (2026-04-26)

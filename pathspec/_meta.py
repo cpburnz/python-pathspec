@@ -109,5 +109,6 @@ __credits__ = [
 	"Manav <https://github.com/manav4u>",
 	"Wentao Tong <https://github.com/tongwentao>",
 	"Mohamed Brahim <https://github.com/wissaaamm>",
+	"m815 <https://github.com/marco8154>",
 ]
 __license__ = "MPL 2.0"

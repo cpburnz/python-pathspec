@@ -35,6 +35,7 @@ from .base import (
 	hyperscan_error)
 from ._base import (
 	HS_FLAGS,
+	HS_USE_VECTORED_MODE,
 	HS_VERSION,
 	HS_VERSION_0_9_1,
 	HyperscanExprDat,
@@ -46,7 +47,9 @@ class HyperscanPsBackend(_Backend):
 	"""
 	The :class:`HyperscanPsBackend` class is the :module:`hyperscan`
 	implementation used by :class:`~pathspec.pathspec.PathSpec` for matching
-	files. The Hyperscan database uses block mode for matching files.
+	files. The Hyperscan database uses block mode for matching files, or vectored
+	mode for hyperscan versions affected by the Vectorscan 5.4.12 double-shufti
+	bug (see :data:`HS_USE_VECTORED_MODE`).
 	"""
 
 	def __init__(
@@ -228,7 +231,10 @@ class HyperscanPsBackend(_Backend):
 			return (None, None)
 
 		self._out = (None, -1)
-		db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+		if HS_USE_VECTORED_MODE:
+			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+		else:
+			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
 		out_index: Optional[int]
 		out_include, out_index = self._out
@@ -245,7 +251,12 @@ class HyperscanPsBackend(_Backend):
 		Returns the database (:class:`hyperscan.Database`).
 		"""
 		assert hyperscan is not None, (hyperscan, hyperscan_error)
-		return hyperscan.Database(mode=hyperscan.HS_MODE_BLOCK)
+		if HS_USE_VECTORED_MODE:
+			mode = hyperscan.HS_MODE_VECTORED
+		else:
+			mode = hyperscan.HS_MODE_BLOCK
+
+		return hyperscan.Database(mode=mode)
 
 	def __on_match(
 		self,

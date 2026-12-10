@@ -181,6 +181,80 @@ class BracketLiteralTest(SpecsMixin, TestCase):
 								self.assertEqual(spec.match_file(prefix + path), expected, path)
 
 
+class HyperscanDoubleShuftiBugTest(SpecsMixin, TestCase):
+	"""
+	Tests for the hyperscan double-shufti bug (issue #196).
+
+	Vectorscan 5.4.12 (bundled by hyperscan 0.7.23 through 0.9.1) misses matches
+	for short end-anchored literals when the database has more than one pattern
+	and the path is long enough to use the double-shufti acceleration (about 14
+	to 67 characters). A single pattern, or a short path, does not trigger it.
+	Every backend is tested so the hyperscan backend is compared against the
+	others.
+	"""
+
+	# Lengths of the leading part of the path. This covers the range that
+	# triggers the bug, with a margin on both sides.
+	LENGTHS = range(0, 100)
+
+	def test_01_dir_file(self):
+		"""
+		Test an extension pattern matches a file in a long directory, with another
+		pattern present.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.o',
+			'Makefile',
+		]):
+			with sub_test() as spec:
+				missed = [
+					n for n in self.LENGTHS if not spec.match_file('x' * n + '/a.o')
+				]
+				self.assertEqual(missed, [])
+
+	def test_02_long_file(self):
+		"""
+		Test an extension pattern matches a long file name, with another pattern
+		present.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.o',
+			'Makefile',
+		]):
+			with sub_test() as spec:
+				missed = [n for n in self.LENGTHS if not spec.match_file('x' * n + '.o')]
+				self.assertEqual(missed, [])
+
+	def test_03_two_extensions(self):
+		"""
+		Test two extension patterns each match a file in a long directory.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.a',
+			'*.o',
+		]):
+			with sub_test() as spec:
+				for ext in ['a', 'o']:
+					missed = [
+						n for n in self.LENGTHS
+						if not spec.match_file('x' * n + '/f.' + ext)
+					]
+					self.assertEqual(missed, [], ext)
+
+	def test_04_issue_example(self):
+		"""
+		Test the example from issue #196.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.o',
+			'Makefile',
+		]):
+			with sub_test() as spec:
+				self.assertTrue(spec.match_file('src/components/widgets/a.o'))
+				self.assertTrue(spec.match_file('src/components/widgets/Makefile'))
+				self.assertFalse(spec.match_file('src/components/widgets/a.c'))
+
+
 class MatchFilesTest(SpecsMixin, TestCase):
 	"""
 	Tests `PathSpec.match_files()`.

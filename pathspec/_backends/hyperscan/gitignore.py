@@ -36,6 +36,7 @@ from .._utils import (
 
 from ._base import (
 	HS_FLAGS,
+	HS_USE_VECTORED_MODE,
 	HS_VERSION,
 	HS_VERSION_0_9_1,
 	HyperscanExprDat,
@@ -49,7 +50,9 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	"""
 	The :class:`HyperscanGiBackend` class is the :module:`hyperscan`
 	implementation used by :class:`~pathspec.gitignore.GitIgnoreSpec`. The
-	Hyperscan database uses block mode for matching files.
+	Hyperscan database uses block mode for matching files, or vectored mode for
+	hyperscan versions affected by the Vectorscan 5.4.12 double-shufti bug (see
+	:data:`HS_USE_VECTORED_MODE`).
 	"""
 
 	# Change type hint.
@@ -235,7 +238,10 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			return (None, None)
 
 		self._out = (None, -1, None, -1)
-		db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+		if HS_USE_VECTORED_MODE:
+			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+		else:
+			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
 		dir_include, dir_index, file_include, file_index = self._out
 		if check_ancestors and (dir_include is not None or file_include is not None):
