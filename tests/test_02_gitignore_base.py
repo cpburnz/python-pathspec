@@ -358,6 +358,10 @@ class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
 			('[#-\\]]', ['#', 'A', ']'], ['^']),
 			# An escaped character can start a range.
 			('[\\#-%]', ['#', '$', '%'], ['&']),
+			# A range can end with '[' if it does not look like a POSIX class.
+			('[#-[:x]', ['#', 'A', ':', 'x'], ['b', '[:x]']),
+			# An escaped '-' next to a POSIX class is literal.
+			('[a\\-[:digit:]]', ['a', '-', '5'], ['b', '\\']),
 		]
 
 		for factory, (raw_pattern, positives, negatives) in product(
@@ -372,6 +376,48 @@ class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
 					for path in negatives:
 						self.assertFalse(pattern.match_file(path), path)
 
+	def test_2_parse_2_invalid(self):
+		"""
+		Test a POSIX class on either side of a range '-', which is invalid notation
+		(like ``[\\d-z]`` in Python's :mod:`re`). With ``errors='git'``, these match
+		the way Git does.
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			# A POSIX class after a '-'. Git treats the '[' as the end of the range,
+			# followed by literal characters.
+			('[#-[:alpha:]', ['#', ':', 'A', 'l'], ['b', '[:alpha:]']),
+			('[#-[:alpha:]-z]', ['A-z]', 'l-z]'], ['A', 'b', ']']),
+			('[.-[:bogus:]]', ['A]', 'b]', '.]'], ['[.-[:bogus:]]', 'z]', 'A']),
+			# A POSIX class before a '-'. Git treats the '-' as a literal.
+			('[[:digit:]-z]', ['5', '-', 'z'], ['b']),
+			('[[:digit:]--]', ['0', '-'], ['a', '+']),
+			('[[:alpha:]-#]', ['a', '-', '#'], ['5', '$']),
+			# A POSIX class on both sides of a '-'.
+			('[[:alpha:]-[:digit:]]', ['a', '5', '-'], ['[', '+']),
+			# A POSIX class after a literal '-'.
+			('[a-c-[:digit:]]', ['a', 'c', '-', '5'], ['d', ':']),
+		]
+
+		for factory, (raw_pattern, positives, negatives) in product(
+			self.factories(), cases,
+		):
+			for errors in self.errors(factory):
+				with self.subTest(f=factory.__name__, p=raw_pattern, errors=errors):
+					if errors == 'git':
+						pattern = factory(raw_pattern, errors=errors)
+						for path in positives:
+							self.assertTrue(pattern.match_file(path), path)
+
+						for path in negatives:
+							self.assertFalse(pattern.match_file(path), path)
+
+					elif errors == 'null':
+						pattern = factory(raw_pattern, errors=errors)
+						self.assertIsNone(pattern.regex)
+
+					else:
+						with self.assertRaises(GitIgnorePatternError):
+							factory(raw_pattern, errors=errors)
 
 class BracketSeparatorTest(GitIgnoreBaseMixin, TestCase):
 	"""

@@ -286,6 +286,7 @@ API changes:
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Patterns no longer match file names with a trailing newline unless the pattern explicitly matches it.
 - `GitIgnoreBasicPattern` raises `GitIgnorePatternError` instead of `re.error` for invalid range notation (e.g., `[z-a]`).
+- A POSIX class next to a '-' in a gitignore bracket expression (e.g., `[[:digit:]-z]` or `[a-[:digit:]]`) is now invalid notation, like `[\d-z]` in Python's `re`. With `errors='git'`, it is still handled the same way as Git.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
 
 New features:
@@ -296,6 +297,7 @@ New features:
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- A range in a gitignore bracket expression can end with '[', like in Git (e.g., `[#-[:x]` is the range `#-[` followed by `:` and `x`).
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
 - `Issue #129`_ / `Pull #132`_: Fix GitIgnoreSpec re-including files under an excluded directory

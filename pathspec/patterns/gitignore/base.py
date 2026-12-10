@@ -83,46 +83,110 @@ def _collapse_star_runs(segments: list[str]) -> list[str]:
 	return [_STAR_3P.sub('**', seg) for seg in segments]
 
 
-def _find_bracket_end(pattern: str, start: int) -> int:
+def _find_bracket_end(pattern: str, start: int) -> tuple[int, bool]:
 	"""
-	Find the closing bracket of the expression at *start*, or return the end
-	of *pattern* if the expression is unclosed.
+	Find the closing bracket of the expression at *start*.
 
 	*pattern* (:class:`str`) is the pattern segment.
 
 	*start* (:class:`int`) is the index to start searching.
 
-	Returns the index of the closing bracket (:class:`int`).
+	Returns a :class:`tuple` containing:
+
+	-	The index of the closing bracket (:class:`int`), or the end of *pattern* if
+		the expression is unclosed.
+
+	-	Whether a POSIX class is next to a '-' which is not the first or last member
+		of the expression (:class:`bool`), such as ``[[:digit:]-z]`` or
+		``[a-[:digit:]]``. Git accepts these, but they read like a range with a
+		POSIX class as an end point, which is invalid notation (like ``[\\d-z]`` in
+		Python's :mod:`re`).
 	"""
 	end = len(pattern)
 	index = start + 1
 	if index < end and pattern[index] in '!^':
 		index += 1
 
+	# The index of the first member of the expression.
+	first = index
+
+	# Whether the previous member can start a range. Like Git, the end of a range
+	# and a POSIX class cannot.
+	can_range = False
+
+	# Whether the next member is the end of a range. Like Git, it is always a
+	# single character, even '[', so "a-[:digit:]" is not a POSIX class.
+	in_range = False
+
+	# The index of the last literal '-' that is not the first member.
+	last_dash = -1
+
+	# Whether a POSIX class is next to a '-'.
+	class_dash = False
+
 	if index < end and pattern[index] == ']':
 		index += 1
+		can_range = True
 
+	# The index of the first ']' after the last "[:" seen. Cached so a run of "[:"
+	# that are not POSIX classes does not rescan the pattern each time. Git treats
+	# "[:" as a POSIX class only if the first ']' after it is preceded by ':'.
 	class_close = -1
+
 	while index < end and pattern[index] != ']':
-		if pattern[index] == '\\':
+		char = pattern[index]
+		if char == '\\':
+			# Escaped character.
 			index += 2
+			can_range = not in_range
+			in_range = False
+			continue
+
+		if (
+			char == '-' and can_range
+			and index + 1 < end and pattern[index + 1] != ']'
+		):
+			# Range. The next member is the end of the range.
+			index += 1
+			can_range = False
+			in_range = True
 			continue
 
 		if pattern.startswith('[:', index):
 			if class_close < index + 2:
 				class_close = pattern.find(']', index + 2)
 				if class_close == -1:
-					return end
+					return end, class_dash
 
-			# Git treats '[' and ':' as ordinary set members if the first closing
-			# bracket does not complete a POSIX class token.
 			if class_close > index + 2 and pattern[class_close - 1] == ':':
-				index = class_close + 1
-				continue
+				# Looks like a POSIX class.
+				if in_range or last_dash == index - 1:
+					# A '-' before the POSIX class (e.g., "[a-[:digit:]]" or
+					# "[a-c-[:digit:]]").
+					class_dash = True
+
+				if not in_range:
+					# POSIX class.
+					index = class_close + 1
+					if (
+						index + 1 < end and pattern[index] == '-'
+						and pattern[index + 1] != ']'
+					):
+						# A '-' after the POSIX class that is not the last member (e.g.,
+						# "[[:digit:]-z]").
+						class_dash = True
+
+					can_range = False
+					continue
+
+		if char == '-' and index != first:
+			last_dash = index
 
 		index += 1
+		can_range = not in_range
+		in_range = False
 
-	return min(index, end)
+	return min(index, end), class_dash
 
 
 def _has_ending_escape(pattern: str) -> bool:
@@ -159,7 +223,7 @@ def _split_pattern(pattern: str) -> list[str]:
 			continue
 
 		if pattern[i] == '[':
-			j = _find_bracket_end(pattern, i)
+			j, _class_dash = _find_bracket_end(pattern, i)
 			if j < len(pattern):
 				i = j + 1
 				continue
@@ -457,7 +521,16 @@ class _GitIgnoreBasePattern(RegexPattern):
 				# - "[]-]" matches ']' and '-'.
 				# - "[!]a-]" matches any character except ']', 'a' and '-'.
 				bracket_start = i - 1
-				j = _find_bracket_end(pattern, bracket_start)
+				j, class_dash = _find_bracket_end(pattern, bracket_start)
+
+				if j < end and class_dash and errors != 'git':
+					# EDGE CASE: Git accepts a POSIX class next to a '-' (e.g.,
+					# "[[:digit:]-z]"), but it reads like a range with a POSIX class as an
+					# end point, which is invalid.
+					raise _RangeNotationError((
+						f"Invalid range notation={pattern[bracket_start:j + 1]!r} found in "
+						f"pattern={pattern!r}."
+					))
 
 				if j < end:
 					# Found end of bracket expression. Increment j to be one past the
