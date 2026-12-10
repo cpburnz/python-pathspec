@@ -396,6 +396,8 @@ class BracketRangeTest(GitIgnoreBaseMixin, TestCase):
 			('[[:alpha:]-[:digit:]]', ['a', '5', '-'], ['[', '+']),
 			# A POSIX class after a literal '-'.
 			('[a-c-[:digit:]]', ['a', 'c', '-', '5'], ['d', ':']),
+			# A range ending with '-' before a POSIX class.
+			('[#--[:digit:]]', ['#', '$', '-', '5'], ['.', 'a']),
 		]
 
 		for factory, (raw_pattern, positives, negatives) in product(
