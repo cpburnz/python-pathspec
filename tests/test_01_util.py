@@ -127,6 +127,13 @@ class IterTreeTest(unittest.TestCase):
 	*no_symlink* (:class:`bool`) is whether symlinks are not supported.
 	"""
 
+	def clear_dir(self) -> None:
+		"""
+		Replace the temporary directory with a new, empty one.
+		"""
+		shutil.rmtree(self.temp_dir)
+		self.temp_dir = Path(tempfile.mkdtemp())
+
 	def make_dirs(self, dirs: Iterable[str]) -> None:
 		"""
 		Create the specified directories.
@@ -635,6 +642,7 @@ class IterTreeTest(unittest.TestCase):
 			('Pair', [('First', 'Second'), ('Second', 'First')]),
 		]:
 			with self.subTest(case=case):
+				self.clear_dir()
 				self.make_dirs([
 					case,
 					f'{case}/Dir',
@@ -668,6 +676,7 @@ class IterTreeTest(unittest.TestCase):
 			('Pair', [('First', 'Second'), ('Second', 'First')]),
 		]:
 			with self.subTest(case=case):
+				self.clear_dir()
 				self.make_dirs([
 					case,
 					f'{case}/Dir',
