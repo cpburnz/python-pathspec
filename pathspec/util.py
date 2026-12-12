@@ -207,6 +207,35 @@ def _is_iterable(value: Any) -> bool:
 	return isinstance(value, Iterable) and not isinstance(value, (str, bytes))
 
 
+def _iter_scandir_entries(
+	scan: Iterable[os.DirEntry[str]],
+	on_error: Optional[Callable[[OSError], None]],
+) -> Iterator[os.DirEntry[str]]:
+	"""
+	Advance a directory scan, routing read errors through *on_error*. Only
+	advancement is guarded: errors raised by the handler or by callers processing
+	an entry must propagate without being handled a second time.
+
+	*scan* is the ``os.scandir()`` iterator.
+
+	*on_error* (:class:`~collections.abc.Callable` or :data:`None`) optionally is
+	the error handler for file-system exceptions.
+
+	Yields each entry (:class:`os.DirEntry`).
+	"""
+	entries = iter(scan)
+	while True:
+		try:
+			entry = next(entries)
+		except StopIteration:
+			return
+		except OSError as e:
+			if on_error is not None:
+				on_error(e)
+			return
+		yield entry
+
+
 @deprecated((
 	"pathspec.util.iter_tree() is deprecated. Use iter_tree_files() instead."
 ))
@@ -287,9 +316,10 @@ def _iter_tree_entries_next(
 	else:
 		raise RecursionError(real_path=dir_real, first_path=memo[dir_real], second_path=dir_rel)
 
-	with os.scandir(dir_full) as scan_iter:
+	scan_iter = os.scandir(dir_full)
+	with scan_iter:
 		node_ent: os.DirEntry
-		for node_ent in scan_iter:
+		for node_ent in _iter_scandir_entries(scan_iter, on_error):
 			node_rel = os.path.join(dir_rel, node_ent.name)
 
 			# Inspect child node.
@@ -400,9 +430,10 @@ def _iter_tree_files_next(
 	else:
 		raise RecursionError(real_path=dir_real, first_path=memo[dir_real], second_path=dir_rel)
 
-	with os.scandir(dir_full) as scan_iter:
+	scan_iter = os.scandir(dir_full)
+	with scan_iter:
 		node_ent: os.DirEntry
-		for node_ent in scan_iter:
+		for node_ent in _iter_scandir_entries(scan_iter, on_error):
 			node_rel = os.path.join(dir_rel, node_ent.name)
 
 			if node_ent.is_dir(follow_symlinks=follow_links):
