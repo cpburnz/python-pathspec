@@ -55,7 +55,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	"""
 
 	# Change type hint.
-	_out: tuple[Optional[bool], int, Optional[bool], int]  # type: ignore[assignment]
+	_out: tuple[Optional[bool], int, int]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -72,17 +72,15 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
 
-		self._out = (None, -1, None, -1)
+		self._out = (None, -1, 0)
 		"""
 		*_out* (:class:`tuple`) stores the current match:
 
-		-	*0* (:class:`bool` or :data:`None`) is the directory match include.
+		-	*0* (:class:`bool` or :data:`None`) is the match include.
 
-		-	*1* (:class:`int`) is the directory match index.
+		-	*1* (:class:`int`) is the match index.
 
-		-	*2* (:class:`bool` or :data:`None`) is the file match include.
-
-		-	*3* (:class:`int`) is the file match index.
+		-	*2* (:class:`int`) is the match priority.
 		"""
 
 	@override
@@ -147,17 +145,14 @@ class HyperscanGiBackend(HyperscanPsBackend):
 					# Found directory marker.
 					if regex_str.endswith(_DIR_MARK_OPT):
 						# Regex has optional directory marker. Split regex into directory
-						# and file variants. The directory variant must require a child
-						# segment: without one the query *is* that directory, which is a
-						# direct match and not an excluded ancestor.
+						# and file variants.
 						base_regex = regex_str[:-len(_DIR_MARK_OPT)]
-						use_regexes.append((f'{base_regex}/(?s:.)', True))
-						use_regexes.append((f'{base_regex}/?$', False))
+						use_regexes.append((f'{base_regex}/', True))
+						use_regexes.append((f'{base_regex}$', False))
 					else:
 						# Remove capture group.
 						base_regex = regex_str.replace(_DIR_MARK_CG, '/')
-						use_regexes.append((f'{base_regex}(?s:.)', True))
-						use_regexes.append((f'{base_regex}$', False))
+						use_regexes.append((base_regex, True))
 
 			if not use_regexes:
 				# No special case for regex.
@@ -217,16 +212,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		or :data:`None`), and the index of the last matched pattern (:class:`int` or
 		:data:`None`).
 		"""
-		return self._match(file, check_ancestors=True)
-
-	def _match(
-		self, file: str, check_ancestors: bool,
-	) -> tuple[Optional[bool], Optional[int]]:
-		"""
-		Implements :meth:`match_file`. *check_ancestors* (:class:`bool`) is
-		whether to ask if an ancestor directory of *file* is excluded; see
-		:meth:`_match_ancestor` for why it can be skipped.
-		"""
 		# NOTICE: According to benchmarking, a method callback is 13% faster than
 		# using a closure here.
 		db = self._db
@@ -235,51 +220,18 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1, None, -1)
+		self._out = (None, -1, 0)
 		if HS_USE_VECTORED_MODE:
 			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
 		else:
 			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
-		dir_include, dir_index, file_include, file_index = self._out
-		if check_ancestors and (dir_include is not None or file_include is not None):
-			# Neither file nor directory negations override an excluded ancestor.
-			# Some patterns (e.g. "a/**") match without a directory marker.
-			ancestor_index = self._match_ancestor(file)
-			if ancestor_index is not None:
-				return (True, ancestor_index)
+		out_index: Optional[int]
+		out_include, out_index = self._out[:2]
+		if out_index == -1:
+			out_index = None
 
-		if file_include is not None:
-			out_include, out_index = file_include, file_index
-		elif dir_include:
-			# An ancestor matched an exclude pattern, but the spec as a whole
-			# re-includes that ancestor, so the rule does not apply.
-			out_include, out_index = None, -1
-		else:
-			out_include, out_index = dir_include, dir_index
-
-		return (out_include, out_index if out_index != -1 else None)
-
-	def _match_ancestor(self, file: str) -> Optional[int]:
-		"""
-		Return the excluding pattern index for a strict ancestor, or :data:`None`.
-		Git stops descending at the first excluded directory, so the ancestors are
-		asked outermost first, each as a directory query (trailing slash included).
-		By the time an ancestor is asked, every ancestor above it is known not to
-		be excluded, so it is matched without checking its own ancestors again;
-		otherwise each level re-asks all the levels above it and the work grows
-		exponentially with depth.
-		"""
-		index = file.find('/')
-		while index != -1 and index + 1 < len(file):
-			ancestor_include, ancestor_index = self._match(
-				file[:index + 1], check_ancestors=False,
-			)
-			if ancestor_include:
-				return ancestor_index
-			index = file.find('/', index + 1)
-
-		return None
+		return (out_include, out_index)
 
 	@override
 	def __on_match(
@@ -298,18 +250,25 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		expr_dat = self._expr_data[expr_id]
 
+		is_dir_pattern = expr_dat.is_dir_pattern
+		if is_dir_pattern:
+			# Pattern matched by a directory pattern.
+			priority = 1
+		else:
+			# Pattern matched by a file pattern.
+			priority = 2
+
 		# WARNING: Hyperscan does not guarantee matches will be produced in order!
-		# Resolve the ancestor directory and the file separately: a file negation
-		# only applies while no ancestor directory is excluded.
 		include = expr_dat.include
 		index = expr_dat.index
-		dir_include, dir_index, file_include, file_index = self._out
-		if expr_dat.is_dir_pattern:
-			# Pattern matched by a directory pattern.
-			if index > dir_index:
-				self._out = (include, index, file_include, file_index)  # type: ignore
-		elif index > file_index:
-			# Pattern matched by a file pattern.
-			self._out = (dir_include, dir_index, include, index)  # type: ignore
+		prev_index = self._out[1]
+		prev_priority = self._out[2]
+		if (
+			(include and is_dir_pattern and index > prev_index)
+			or (priority == prev_priority and index > prev_index)
+			or priority > prev_priority
+		):
+			out_tup = (include, expr_dat.index, priority)
+			self._out = out_tup  # type: ignore
 
 		return None
