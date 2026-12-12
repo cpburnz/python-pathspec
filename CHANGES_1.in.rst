@@ -12,6 +12,7 @@ Bug fixes:
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
+- `Pull #159`_: Preserve PathSpec state when backend reconstruction fails.
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
@@ -22,6 +23,7 @@ Bug fixes:
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Pull #149`: https://github.com/cpburnz/python-pathspec/pull/149
 .. _`Pull #156`: https://github.com/cpburnz/python-pathspec/pull/156
+.. _`Pull #159`: https://github.com/cpburnz/python-pathspec/pull/159
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
