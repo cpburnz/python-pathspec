@@ -252,6 +252,7 @@ Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
+- `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #151`_: Preserve externally compiled regex flags during backend selection.
@@ -266,6 +267,7 @@ Bug fixes:
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
+.. _`Pull #135`: https://github.com/cpburnz/python-pathspec/pull/135
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Pull #149`: https://github.com/cpburnz/python-pathspec/pull/149
 .. _`Pull #151`: https://github.com/cpburnz/python-pathspec/pull/151

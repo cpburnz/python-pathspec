@@ -66,6 +66,7 @@ __credits__ = [
 	"Kadir Can Ozden <https://github.com/bysiber>",
 	"Henry Schreiner <https://github.com/henryiii>",
 	"Yilei <https://github.com/yilei>",
+	"Cohen Karnell <https://github.com/ckarnell>",
 	"Jack Walker <https://github.com/jackwalkerlabs>",
 	"Alan <https://github.com/shkyyy18>",
 	"Cheruku Sri Charan Reddy <https://github.com/sricharanreddycheruku>",
