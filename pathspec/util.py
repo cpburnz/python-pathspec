@@ -7,6 +7,7 @@ import os
 import os.path
 import pathlib
 import posixpath
+import re
 import stat
 from collections.abc import (
 	Collection,
@@ -47,6 +48,11 @@ Type variable for :class:`.Pattern` that is covariant. This is used by
 TStrPath = TypeVar('TStrPath', bound=StrPath)
 """
 Type variable for :class:`str` or :class:`os.PathLike`.
+"""
+
+_NORMALIZE_INTERIOR_PATH = re.compile(r'/(?:/|\./)+')
+"""
+Regular expression to normalize redundant path components and separators.
 """
 
 NORMALIZE_PATH_SEPS = [
@@ -557,8 +563,9 @@ def normalize_file(
 	separators: Optional[Collection[str]] = None,
 ) -> str:
 	"""
-	Normalizes the file path to use the POSIX path separator (i.e., ``"/"``), and
-	make the paths relative (remove leading ``"/"``).
+	Normalizes the file path to use the POSIX path separator (i.e., ``"/"``), make
+	the paths relative (remove leading ``"/"`` and ``"./``), and removes redundant
+	path components and separators (collapses ``"/./"`` and ``"//"``).
 
 	*file* (:class:`str` or :class:`os.PathLike`) is the file path.
 
@@ -566,7 +573,7 @@ def normalize_file(
 	:data:`None`) optionally contains the path separators to normalize. This does
 	not need to include the POSIX path separator (``"/"``), but including it will
 	not affect the results. Default is ``None`` for :data:`.NORMALIZE_PATH_SEPS`.
-	To prevent normalization, pass an empty container (e.g., an empty tuple
+	To prevent separator replacement, pass an empty container (e.g., an empty tuple
 	``()``).
 
 	Returns the normalized file path (:class:`str`).
@@ -580,18 +587,23 @@ def normalize_file(
 	# Convert path object to string.
 	norm_file: str = os.fspath(file)
 
+	# Convert path separators.
 	for sep in separators:
 		norm_file = norm_file.replace(sep, posixpath.sep)
 
-	if norm_file.startswith('/'):
-		# Make path relative.
-		norm_file = norm_file[1:]
+	# Normalize interior path.
+	if '//' in norm_file or '/./' in norm_file:
+		norm_file = _NORMALIZE_INTERIOR_PATH.sub('/', norm_file)
 
-	# Remove all leading current directory prefixes without resolving '..'.
+	# Remove all leading current directory prefixes.
 	prefix_length = 0
 	while norm_file.startswith('./', prefix_length):
 		prefix_length += 2
 	norm_file = norm_file[prefix_length:]
+
+	# Make absolute path relative.
+	if norm_file.startswith('/'):
+		norm_file = norm_file[1:]
 
 	return norm_file
 

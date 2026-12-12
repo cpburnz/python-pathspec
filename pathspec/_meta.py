@@ -76,6 +76,8 @@ __credits__ = [
 	"Muneeb Sheikh <https://github.com/muneikh>",
 	"AlexXuz <https://github.com/AlexXuz>",
 	"Luxe7 <https://github.com/Luxe7>",
+	"mayankdhingra02 <https://github.com/mayankdhingra02>",
+	"Ammann Labs <https://github.com/agammann>",
 	"Shuyun Yang <https://github.com/liuyinchu>",
 	"Mrunmayee Daware <https://github.com/Mrun25>",
 	"anticipate218 <https://github.com/anticipate218>",
