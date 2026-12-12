@@ -71,6 +71,7 @@ __credits__ = [
 	"Cheruku Sri Charan Reddy <https://github.com/sricharanreddycheruku>",
 	"Muneeb Sheikh <https://github.com/muneikh>",
 	"AlexXuz <https://github.com/AlexXuz>",
+	"Mrunmayee Daware <https://github.com/Mrun25>",
 	"m815 <https://github.com/marco8154>",
 ]
 __license__ = "MPL 2.0"
