@@ -68,6 +68,8 @@ __credits__ = [
 	"Yilei <https://github.com/yilei>",
 	"Jack Walker <https://github.com/jackwalkerlabs>",
 	"Alan <https://github.com/shkyyy18>",
+	"Cheruku Sri Charan Reddy <https://github.com/sricharanreddycheruku>",
+	"Muneeb Sheikh <https://github.com/muneikh>",
 	"AlexXuz <https://github.com/AlexXuz>",
 	"m815 <https://github.com/marco8154>",
 ]

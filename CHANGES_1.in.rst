@@ -2,17 +2,25 @@
 1.1.2 (TBD)
 ------------------
 
+API changes:
+
+- `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
+
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
+- `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
+- `Pull #160`_: Handle entry inspection errors when walking files.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Pull #149`: https://github.com/cpburnz/python-pathspec/pull/149
+.. _`Pull #156`: https://github.com/cpburnz/python-pathspec/pull/156
+.. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 

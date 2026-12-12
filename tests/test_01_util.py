@@ -625,6 +625,73 @@ class IterTreeTest(unittest.TestCase):
 			'DirX',
 		])))
 
+	def test_02_link_9_no_follow_loop_links_1_files(self):
+		"""
+		Unfollowed links with cyclic targets are yielded without inspecting targets.
+		"""
+		self.require_symlink()
+		for case, links in [
+			('Self', [('Loop', 'Loop')]),
+			('Pair', [('First', 'Second'), ('Second', 'First')]),
+		]:
+			with self.subTest(case=case):
+				self.make_dirs([
+					case,
+					f'{case}/Dir',
+				])
+				self.make_files([
+					f'{case}/kept.txt',
+					f'{case}/Dir/child.txt',
+				])
+				self.make_links([
+					(f'{case}/{link}', f'{case}/{target}')
+					for link, target in links
+				])
+				errors = []
+				results = set(iter_tree_files(
+					self.temp_dir / case, follow_links=False, on_error=errors.append,
+				))
+				self.assertEqual(errors, [])
+				self.assertEqual(results, {
+					'kept.txt',
+					ospath('Dir/child.txt'),
+					*[link for link, _ in links],
+				})
+
+	def test_02_link_9_no_follow_loop_links_2_entries(self):
+		"""
+		Unfollowed links with cyclic targets are yielded without inspecting targets.
+		"""
+		self.require_symlink()
+		for case, links in [
+			('Self', [('Loop', 'Loop')]),
+			('Pair', [('First', 'Second'), ('Second', 'First')]),
+		]:
+			with self.subTest(case=case):
+				self.make_dirs([
+					case,
+					f'{case}/Dir',
+				])
+				self.make_files([
+					f'{case}/kept.txt',
+					f'{case}/Dir/child.txt',
+				])
+				self.make_links([
+					(f'{case}/{link}', f'{case}/{target}')
+					for link, target in links
+				])
+				errors = []
+				results = get_paths_from_entries(iter_tree_entries(
+					self.temp_dir / case, follow_links=False, on_error=errors.append,
+				))
+				self.assertEqual(errors, [])
+				self.assertEqual(results, {
+					'Dir',
+					'kept.txt',
+					ospath('Dir/child.txt'),
+					*[link for link, _ in links],
+				})
+
 	def test_04_scan_missing_directory(self):
 		"""
 		Directory scan failures honor the error handler.
@@ -740,6 +807,90 @@ class IterTreeTest(unittest.TestCase):
 				self.assertIn(ospath('healthy/kept.txt'), paths)
 				self.assertEqual(errors, [error])
 				blocked.__exit__.assert_called_once()
+
+	def test_05_entry_inspection_error(self):
+		"""
+		Route errors inspecting an entry through the configured error handler.
+		"""
+		for operation in ('is_dir', 'is_file', 'is_symlink'):
+			for handling in ('ignore', 'collect', 'raise'):
+				with self.subTest(operation=operation, handling=handling):
+					error = PermissionError(errno.EACCES, 'Permission denied', 'blocked')
+					blocked = MagicMock(name='blocked entry')
+					blocked.name = 'blocked'
+					blocked.is_dir.return_value = False
+					blocked.is_file.return_value = False
+					getattr(blocked, operation).side_effect = error
+					file = MagicMock(name='readable entry')
+					file.name = 'readable.txt'
+					file.is_dir.return_value = False
+					file.is_file.return_value = True
+					scan = MagicMock()
+					scan.__iter__.return_value = iter([blocked, file])
+					errors = []
+
+					def on_error(exc):
+						if handling == 'raise':
+							raise exc
+						errors.append(exc)
+
+					with patch('pathspec.util.os.scandir', return_value=scan):
+						entries = iter_tree_entries(
+							root=self.temp_dir,
+							follow_links=False,
+							on_error=None if handling == 'ignore' else on_error,
+						)
+
+						if handling == 'raise':
+							with self.assertRaises(PermissionError) as caught:
+								list(get_paths_from_entries(entries))
+							self.assertIs(caught.exception, error)
+						else:
+							self.assertEqual(list(get_paths_from_entries(entries)), [
+								'readable.txt',
+							])
+							self.assertEqual(errors, [error] if handling == 'collect' else [])
+
+	def test_05_file_inspection_error(self):
+		"""
+		Route errors inspecting an entry through the configured error handler.
+		"""
+		for operation in ('is_dir', 'is_file', 'is_symlink'):
+			for handling in ('ignore', 'collect', 'raise'):
+				with self.subTest(operation=operation, handling=handling):
+					error = PermissionError(errno.EACCES, 'Permission denied', 'blocked')
+					blocked = MagicMock(name='blocked entry')
+					blocked.name = 'blocked'
+					blocked.is_dir.return_value = False
+					blocked.is_file.return_value = False
+					getattr(blocked, operation).side_effect = error
+					file = MagicMock(name='readable entry')
+					file.name = 'readable.txt'
+					file.is_dir.return_value = False
+					file.is_file.return_value = True
+					scan = MagicMock()
+					scan.__iter__.return_value = iter([blocked, file])
+					errors = []
+
+					def on_error(exc):
+						if handling == 'raise':
+							raise exc
+						errors.append(exc)
+
+					with patch('pathspec.util.os.scandir', return_value=scan):
+						files = iter_tree_files(
+							root=self.temp_dir,
+							follow_links=False,
+							on_error=None if handling == 'ignore' else on_error,
+						)
+
+						if handling == 'raise':
+							with self.assertRaises(PermissionError) as caught:
+								list(files)
+							self.assertIs(caught.exception, error)
+						else:
+							self.assertEqual(list(files), ['readable.txt'])
+							self.assertEqual(errors, [error] if handling == 'collect' else [])
 
 
 class MatchFileTest(unittest.TestCase):
