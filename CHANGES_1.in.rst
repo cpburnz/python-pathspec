@@ -6,6 +6,7 @@ API changes:
 
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Removed: `RegexPattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
+- The re2 and hyperscan backends now raise `ValueError` instead of `TypeError` for a pattern they cannot match (e.g., one that is not a `RegexPattern`). With the default "best" backend, such patterns use the simple backend instead.
 
 Bug fixes:
 
@@ -17,7 +18,9 @@ Bug fixes:
 - `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
 - `Pull #159`_: Preserve PathSpec state when backend reconstruction fails.
 - `Pull #160`_: Handle entry inspection errors when walking files.
+- `Issue #161`_ / `Pull #162`_: Preserve custom patterns during automatic backend selection.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
+- `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
@@ -29,7 +32,10 @@ Bug fixes:
 .. _`Pull #156`: https://github.com/cpburnz/python-pathspec/pull/156
 .. _`Pull #159`: https://github.com/cpburnz/python-pathspec/pull/159
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
+.. _`Issue #161`: https://github.com/cpburnz/python-pathspec/issues/161
+.. _`Pull #162`: https://github.com/cpburnz/python-pathspec/pull/162
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
+.. _`Pull #175`: https://github.com/cpburnz/python-pathspec/pull/175
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
 .. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
