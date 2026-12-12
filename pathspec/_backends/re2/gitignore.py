@@ -155,7 +155,7 @@ class Re2GiBackend(Re2PsBackend):
 		:data:`None`).
 		"""
 		# Find best match.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		match_ids = self._match_ids(file)
 		if not match_ids:
 			return (None, None)
 

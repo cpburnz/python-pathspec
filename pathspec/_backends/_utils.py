@@ -139,37 +139,6 @@ def is_native_compatible(pattern: Pattern) -> bool:
 	return supports_regex_flags(regex.flags)
 
 
-@overload
-def translate_end_anchor(regex: str) -> str:
-	...
-
-
-@overload
-def translate_end_anchor(regex: bytes) -> bytes:
-	...
-
-
-@overload
-def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
-	...
-
-
-def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
-	"""
-	Translate Python's strict end anchor to the RE2 and Hyperscan spelling.
-
-	*regex* (:class:`bytes` or :class:`str`) is the regular expression.
-
-	Returns the translated regular expression (:class:`bytes` or :class:`str`).
-	"""
-	# Escaped backslashes are consumed as pairs, keeping literal `\Z` names
-	# intact.
-	if isinstance(regex, bytes):
-		return _END_ANCHOR_BYTES.sub(_sub_end_anchor_bytes, regex)
-	else:
-		return _END_ANCHOR_STR.sub(_sub_end_anchor_str, regex)
-
-
 def _sub_end_anchor_bytes(match: re.Match) -> bytes:
 	"""
 	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.

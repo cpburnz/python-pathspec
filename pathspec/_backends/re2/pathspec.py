@@ -170,6 +170,28 @@ class Re2PsBackend(_Backend):
 		assert re2 is not None, (re2, re2_error)
 		return re2.Set.SearchSet(RE2_OPTIONS)
 
+	def _match_ids(self, file: str) -> Optional[list[int]]:
+		"""
+		Get the ids of the regular expressions matching *file*.
+
+		Python's ``$`` also matches before a newline at the end of the string, but
+		RE2's only matches at the very end. To keep the results the same as the
+		"simple" backend for paths with a trailing newline (e.g. lines read with
+		``list(open(...))``), such a path is also matched without the newline.
+
+		*file* (:class:`str`) is the normalized file path to check.
+
+		Returns the matching regular expression ids (:class:`list` of
+		:class:`int`), or :data:`None` if none match.
+		"""
+		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		if file.endswith('\n'):
+			strip_ids: Optional[list[int]] = self._set.Match(file[:-1])  # type: ignore[assignment]
+			if strip_ids:
+				match_ids = list({*(match_ids or ()), *strip_ids})
+
+		return match_ids
+
 	@override
 	def match_file(self, file: str) -> tuple[Optional[bool], Optional[int]]:
 		"""
@@ -185,7 +207,7 @@ class Re2PsBackend(_Backend):
 		# - WARNING: According to the documentation on `RE2::Set::Match()`, there is
 		#   no guarantee matches will be produced in order! Later expressions have
 		#   higher priority.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		match_ids = self._match_ids(file)
 		if not match_ids:
 			return (None, None)
 

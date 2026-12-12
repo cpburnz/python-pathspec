@@ -31,7 +31,6 @@ from pathspec._typing import (
 
 from .._utils import (
 	is_native_compatible,
-	translate_end_anchor,
 	translate_regex_flags)
 
 from ._base import (
@@ -153,19 +152,18 @@ class HyperscanGiBackend(HyperscanPsBackend):
 						# direct match and not an excluded ancestor.
 						base_regex = regex_str[:-len(_DIR_MARK_OPT)]
 						use_regexes.append((f'{base_regex}/(?s:.)', True))
-						use_regexes.append((rf'{base_regex}/?\z', False))
+						use_regexes.append((f'{base_regex}/?$', False))
 					else:
 						# Remove capture group.
 						base_regex = regex_str.replace(_DIR_MARK_CG, '/')
 						use_regexes.append((f'{base_regex}(?s:.)', True))
-						use_regexes.append((rf'{base_regex}\z', False))
+						use_regexes.append((f'{base_regex}$', False))
 
 			if not use_regexes:
 				# No special case for regex.
 				use_regexes.append((regex, False))
 
 			for regex, is_dir_pattern in use_regexes:
-				regex = translate_end_anchor(regex)
 				regex = translate_regex_flags(regex, re_pattern.flags)
 				if isinstance(regex, bytes):
 					regex_bytes = regex

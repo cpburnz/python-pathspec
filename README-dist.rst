@@ -249,6 +249,7 @@ API changes:
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #151`_: Preserve externally compiled regex flags during backend selection.
