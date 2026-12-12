@@ -20,16 +20,6 @@ from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
 
-_END_ANCHOR_BYTES = re.compile(rb'\\.', re.DOTALL)
-"""
-Regular expression to match an escaped character.
-"""
-
-_END_ANCHOR_STR = re.compile(r'\\.', re.DOTALL)
-"""
-Regular expression to match an escaped character.
-"""
-
 _ASCII_FLAGS = int(re.ASCII)
 """
 The compile flags that both engines satisfy by default because their character
@@ -137,36 +127,6 @@ def is_native_compatible(pattern: Pattern) -> bool:
 		return False
 
 	return supports_regex_flags(regex.flags)
-
-
-def _sub_end_anchor_bytes(match: re.Match) -> bytes:
-	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
-
-	*match* (:class:`re.Match`) is the match object.
-
-	Returns the string replacement (:class:`bytes`).
-	"""
-	val = match[0]
-	if val == rb'\Z':
-		return rb'\z'
-	else:
-		return val
-
-
-def _sub_end_anchor_str(match: re.Match) -> str:
-	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
-
-	*match* (:class:`re.Match`) is the match object.
-
-	Returns the string replacement (:class:`str`).
-	"""
-	val = match[0]
-	if val == r'\Z':
-		return r'\z'
-	else:
-		return val
 
 
 def supports_regex_flags(flags: int) -> bool:
