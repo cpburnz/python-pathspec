@@ -67,6 +67,7 @@ __credits__ = [
 	"Henry Schreiner <https://github.com/henryiii>",
 	"Yilei <https://github.com/yilei>",
 	"Jack Walker <https://github.com/jackwalkerlabs>",
+	"Alan <https://github.com/shkyyy18>",
 	"AlexXuz <https://github.com/AlexXuz>",
 	"m815 <https://github.com/marco8154>",
 ]
