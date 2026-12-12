@@ -75,6 +75,7 @@ __credits__ = [
 	"Luochenchen <https://github.com/harbinresearcher>",
 	"Muneeb Sheikh <https://github.com/muneikh>",
 	"AlexXuz <https://github.com/AlexXuz>",
+	"Luxe7 <https://github.com/Luxe7>",
 	"Shuyun Yang <https://github.com/liuyinchu>",
 	"Mrunmayee Daware <https://github.com/Mrun25>",
 	"anticipate218 <https://github.com/anticipate218>",

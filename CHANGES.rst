@@ -24,6 +24,7 @@ Bug fixes:
 - `Pull #159`_: Preserve PathSpec state when backend reconstruction fails.
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Issue #161`_ / `Pull #162`_: Preserve custom patterns during automatic backend selection.
+- `Pull #173`_: Strip repeated './' prefixes before matching paths.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
@@ -41,6 +42,7 @@ Bug fixes:
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Issue #161`: https://github.com/cpburnz/python-pathspec/issues/161
 .. _`Pull #162`: https://github.com/cpburnz/python-pathspec/pull/162
+.. _`Pull #173`: https://github.com/cpburnz/python-pathspec/pull/173
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #175`: https://github.com/cpburnz/python-pathspec/pull/175
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
