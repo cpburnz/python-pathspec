@@ -116,6 +116,12 @@ The "re2" backend uses the `google-re2`_ library (not to be confused with the
 be significantly faster than "simple", and 3 times faster than "hyperscan" at
 high pattern counts.
 
+When a pattern is a precompiled ``re.Pattern``, the "re2" and "hyperscan"
+backends translate its compile flags to the global inline flags ``(?ims)``. The
+``re.LOCALE``, ``re.VERBOSE``, and ``re.ASCII`` combined with ``re.IGNORECASE``
+flags are only supported by the "simple" backend. The ``re.UNICODE`` flag is
+ignored.
+
 Precompiled expressions from other regex libraries keep their original engine
 when using "best" or "simple". Explicit native backends reject these expressions
 because their compile options cannot be preserved when rebuilding the pattern.

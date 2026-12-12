@@ -11,6 +11,7 @@ Bug fixes:
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
+- `Pull #151`_: Preserve externally compiled regex flags during backend selection.
 - `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
 - `Pull #159`_: Preserve PathSpec state when backend reconstruction fails.
 - `Pull #160`_: Handle entry inspection errors when walking files.
@@ -22,6 +23,7 @@ Bug fixes:
 
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Pull #149`: https://github.com/cpburnz/python-pathspec/pull/149
+.. _`Pull #151`: https://github.com/cpburnz/python-pathspec/pull/151
 .. _`Pull #156`: https://github.com/cpburnz/python-pathspec/pull/156
 .. _`Pull #159`: https://github.com/cpburnz/python-pathspec/pull/159
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160

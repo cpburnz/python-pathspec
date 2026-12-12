@@ -26,7 +26,8 @@ from pathspec._typing import (
 
 from .._utils import (
 	enumerate_patterns,
-	is_native_compatible)
+	is_native_compatible,
+	translate_regex_flags)
 
 from .base import (
 	re2_error)
@@ -137,7 +138,7 @@ class Re2PsBackend(_Backend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
-			regex = re_pattern.pattern
+			regex = translate_regex_flags(re_pattern.pattern, re_pattern.flags)
 
 			if debug:
 				regex_data.append(Re2RegexDebug(
