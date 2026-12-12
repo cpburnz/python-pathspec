@@ -19,6 +19,29 @@ The encoding to use when parsing a byte string pattern.
 """
 
 
+_BRACKET_RANGE_REGEX = re.compile(r'(\\\\|[^\\])-(\\\\|[^\\])', re.DOTALL)
+"""
+Matches a character range inside the body of a regex bracket expression
+(groups 1 and 2). A literal backslash is already escaped (``\\\\``).
+"""
+
+
+def _sub_bracket_range(match: re.Match[str]) -> str:
+	"""
+	Translate a character range matched by :data:`_BRACKET_RANGE_REGEX`. A
+	bracket expression cannot match a directory separator, so a range that spans
+	it is split around it.
+
+	*match* (:class:`re.Match`) is the match object.
+
+	Returns the replacement string (:class:`str`).
+	"""
+	range_start, range_end = match.groups()
+	if range_start[-1] < '/' < range_end[-1]:
+		return f'{range_start}-.0-{range_end}'
+	return match.group(0)
+
+
 def _collapse_star_runs(segments: list[str]) -> list[str]:
 	"""
 	Replace each pattern segment that consists only of three or more asterisks
@@ -186,8 +209,21 @@ class _GitIgnoreBasePattern(RegexPattern):
 						i += 1
 
 					# Build regex bracket expression. Escape slashes so they are treated
-					# as literal slashes by regex as defined by POSIX.
-					expr += pattern[i:j].replace('\\', '\\\\')
+					# as literal slashes by regex as defined by POSIX. A bracket expression
+					# cannot match a directory separator, so remove it from any range that
+					# spans it.
+					body = _BRACKET_RANGE_REGEX.sub(
+						_sub_bracket_range, pattern[i:j - 1].replace('\\', '\\\\'),
+					)
+
+					if expr == '[^':
+						# Negated expressions must also exclude the directory separator.
+						# Preserve literal ']' and '-' when inserting '/' ahead of them.
+						if body.startswith((']', '-')):
+							body = '\\' + body
+						expr += '/'
+
+					expr += body + ']'
 
 					# Add regex bracket expression to regex result.
 					regex += expr

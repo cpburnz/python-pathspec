@@ -4,9 +4,12 @@ This script tests :class:`._GitIgnoreBasePattern`, as well as shared behavior of
 """
 
 import unittest
+from itertools import (
+	product)
 
 from pathspec import (
-	GitIgnoreSpec)
+	GitIgnoreSpec,
+	PathSpec)
 from pathspec.patterns.gitignore.base import (
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern)
@@ -14,6 +17,21 @@ from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.patterns.gitignore.spec import (
 	GitIgnoreSpecPattern)
+
+from .util import (
+	require_backend)
+
+BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
+	('a[!x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[^x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!]-]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!-x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[.-0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[!0-9]b', ['a.b', 'axb', 'dir/a.b', 'dir/axb'], ['a/b', 'dir/a/b']),
+]
+"""
+Bracket separator test cases.
+"""
 
 STAR_RUN_CASES: list[tuple[str, list[str], list[str]]] = [
 	('***/x', ['x', 'a/x', 'a/b/x'], ['xx', 'a/xx']),
@@ -74,6 +92,37 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 			escape_val = _GitIgnoreBasePattern.escape(char)
 			expect_val = char_to_escaped.get(char, char)
 			self.assertEqual(escape_val, expect_val)
+
+
+class BracketSeparatorTest(unittest.TestCase):
+	"""
+	Tests path separators (slash) in gitignore bracket expressions.
+	"""
+
+	def test_1_patterns(self):
+		for factory, (line, included, excluded) in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern), BRACKET_SEP_CASES,
+		):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+				for path in included + excluded:
+					self.assertEqual(
+						bool(pattern.match_file(path)),
+						path in included,
+						path,
+					)
+
+	def test_3_backends(self):
+		for backend in ('simple', 're2', 'hyperscan'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				for line, included, excluded in BRACKET_SEP_CASES:
+					for spec in [
+						GitIgnoreSpec.from_lines([line], backend=backend),
+						PathSpec.from_lines('gitignore', [line], backend=backend),
+					]:
+						with self.subTest(p=line, spec=type(spec)):
+							self.assertEqual(set(spec.match_files(included + excluded, separators=())), set(included))
 
 
 class StarRunTest(unittest.TestCase):

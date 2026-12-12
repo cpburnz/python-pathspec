@@ -74,6 +74,7 @@ __credits__ = [
 	"Norna <https://github.com/Master-Norna>",
 	"Luochenchen <https://github.com/harbinresearcher>",
 	"Muneeb Sheikh <https://github.com/muneikh>",
+	"Jared Ji <https://github.com/xingzhao-ji>",
 	"Manoj <https://github.com/manoj-1407>",
 	"AlexXuz <https://github.com/AlexXuz>",
 	"Luxe7 <https://github.com/Luxe7>",

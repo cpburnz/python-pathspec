@@ -92,6 +92,45 @@ class SpecsMixin(PathSpecMixin, GitIgnoreSpecMixin):
 		)
 
 
+class BracketExprTest(SpecsMixin, TestCase):
+	"""
+	Tests bracket expressions.
+	"""
+
+	def test_01_sep(self):
+		"""
+		Test a bracket expression do not match directory separators.
+		"""
+		for line in [
+			'a[!x]b',
+			'a[.-0]b',
+		]:
+			for sub_test in self.specs_from_lines([
+				line,
+			], sub_params=dict(line=line)):
+				with sub_test() as spec:
+					for prefix in ['', 'dir/']:
+						with self.subTest(line=line, spec=spec, prefix=prefix):
+							self.assertTrue(spec.match_file(prefix + 'a.b'))
+							self.assertFalse(spec.match_file(prefix + 'a/b'))
+
+	def test_01_sep_negated(self):
+		"""
+		Test a negated bracket expression does match directory separators.
+		"""
+		for line in [
+			'!a[!x]b',
+			'!a[.-0]b',
+		]:
+			for sub_test in self.specs_from_lines([
+				'*',
+				line,
+			], sub_params=dict(line=line)):
+				with sub_test() as spec:
+					self.assertFalse(spec.match_file('a.b'))
+					self.assertTrue(spec.match_file('a/b'))
+
+
 class HyperscanDoubleShuftiBugTest(SpecsMixin, TestCase):
 	"""
 	Tests for the hyperscan double-shufti bug (issue #196).
