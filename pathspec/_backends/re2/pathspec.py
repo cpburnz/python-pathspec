@@ -25,7 +25,8 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
-	enumerate_patterns)
+	enumerate_patterns,
+	is_native_compatible)
 
 from .base import (
 	re2_error)
@@ -56,9 +57,6 @@ class Re2PsBackend(_Backend):
 		"""
 		if re2_error is not None:
 			raise re2_error
-
-		if patterns and not isinstance(patterns[0], RegexPattern):
-			raise TypeError(f"{patterns[0]=!r} must be a RegexPattern.")
 
 		use_patterns = dict(enumerate_patterns(
 			patterns, filter=True, reverse=False,
@@ -130,9 +128,16 @@ class Re2PsBackend(_Backend):
 			if pattern.include is None:
 				continue
 
-			assert pattern.regex is not None, pattern
-			assert isinstance(pattern, RegexPattern), pattern
-			regex = pattern.regex.pattern
+			if not is_native_compatible(pattern):
+				raise ValueError((
+					f"patterns[{pattern_index}]={pattern!r} is not compatible with the "
+					f"re2 backend. Use the simple backend instead."
+				))
+
+			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
+			re_pattern = pattern.regex
+			assert re_pattern is not None, (pattern_index, pattern)
+			regex = re_pattern.pattern
 
 			if debug:
 				regex_data.append(Re2RegexDebug(

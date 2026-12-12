@@ -18,6 +18,9 @@ from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
 
+from ._utils import (
+	is_native_compatible)
+
 from .hyperscan.base import (
 	hyperscan_error)
 from .hyperscan.gitignore import (
@@ -58,13 +61,17 @@ def make_gitignore_backend(
 
 	*name* (:class:`str`) is the name of the backend.
 
-	*patterns* (:class:`.Iterable` of :class:`.Pattern`) contains the compiled
+	*patterns* (:class:`.Sequence` of :class:`.Pattern`) contains the compiled
 	patterns.
 
 	Returns the backend (:class:`._Backend`).
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND
+		if name != 'simple' and not all(map(is_native_compatible, patterns)):
+			# Only the simple backend supports custom patterns and compile flags that
+			# cannot be translated.
+			name = 'simple'
 
 	if name == 'hyperscan':
 		return HyperscanGiBackend(cast(Sequence[RegexPattern], patterns))
@@ -86,13 +93,17 @@ def make_pathspec_backend(
 
 	*name* (:class:`str`) is the name of the backend.
 
-	*patterns* (:class:`Iterable` of :class:`Pattern`) contains the compiled
+	*patterns* (:class:`.Sequence` of :class:`Pattern`) contains the compiled
 	patterns.
 
 	Returns the backend (:class:`._Backend`).
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND
+		if name != 'simple' and not all(map(is_native_compatible, patterns)):
+			# Only the simple backend supports custom patterns and compile flags that
+			# cannot be translated.
+			name = 'simple'
 
 	if name == 'hyperscan':
 		return HyperscanPsBackend(cast(Sequence[RegexPattern], patterns))

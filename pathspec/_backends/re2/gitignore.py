@@ -26,6 +26,9 @@ from pathspec.patterns.gitignore.spec import (
 from pathspec._typing import (
 	override)  # Added in 3.12.
 
+from .._utils import (
+	is_native_compatible)
+
 from ._base import (
 	Re2RegexDat,
 	Re2RegexDebug)
@@ -77,9 +80,16 @@ class Re2GiBackend(Re2PsBackend):
 			if pattern.include is None:
 				continue
 
-			assert pattern.regex is not None, pattern
-			assert isinstance(pattern, RegexPattern), pattern
-			regex = pattern.regex.pattern
+			if not is_native_compatible(pattern):
+				raise ValueError((
+					f"patterns[{pattern_index}]={pattern!r} is not compatible with the "
+					f"re2 backend. Use the simple backend instead."
+				))
+
+			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
+			re_pattern = pattern.regex
+			assert re_pattern is not None, (pattern_index, pattern)
+			regex = re_pattern.pattern
 
 			use_regexes: list[tuple[Union[str, bytes], bool]] = []
 			if isinstance(pattern, GitIgnoreSpecPattern):

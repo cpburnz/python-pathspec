@@ -18,6 +18,7 @@ Bug fixes:
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
+- `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
@@ -27,6 +28,7 @@ Bug fixes:
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
+.. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 
 

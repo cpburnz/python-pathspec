@@ -116,6 +116,12 @@ The "re2" backend uses the `google-re2`_ library (not to be confused with the
 be significantly faster than "simple", and 3 times faster than "hyperscan" at
 high pattern counts.
 
+Precompiled expressions from other regex libraries keep their original engine
+when using "best" or "simple". Explicit native backends reject these expressions
+because their compile options cannot be preserved when rebuilding the pattern.
+Patterns overriding ``match_file()`` also use "simple" during automatic backend
+selection and are rejected by explicit native backends.
+
 See `benchmarks_backends.md`_ for comparisons between native Python regular
 expressions and the optional backends.
 

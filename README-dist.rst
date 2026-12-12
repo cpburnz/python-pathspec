@@ -116,6 +116,12 @@ The "re2" backend uses the `google-re2`_ library (not to be confused with the
 be significantly faster than "simple", and 3 times faster than "hyperscan" at
 high pattern counts.
 
+Precompiled expressions from other regex libraries keep their original engine
+when using "best" or "simple". Explicit native backends reject these expressions
+because their compile options cannot be preserved when rebuilding the pattern.
+Patterns overriding ``match_file()`` also use "simple" during automatic backend
+selection and are rejected by explicit native backends.
+
 See `benchmarks_backends.md`_ for comparisons between native Python regular
 expressions and the optional backends.
 
@@ -243,6 +249,7 @@ Bug fixes:
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
+- `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
@@ -252,6 +259,7 @@ Bug fixes:
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
+.. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 
 
