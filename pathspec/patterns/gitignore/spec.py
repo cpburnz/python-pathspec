@@ -21,7 +21,8 @@ from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
-	_RangeError)
+	_RangeError,
+	_collapse_star_runs)
 
 _DIR_MARK = 'ps_d'
 """
@@ -222,6 +223,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		# Split pattern into segments.
 		orig_segs = pattern_str.split('/')
+
+		# Collapse multi-asterisk segments down to two (e.g., ``***`` to ``**``).
+		orig_segs = _collapse_star_runs(orig_segs)
 
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.

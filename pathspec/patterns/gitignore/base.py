@@ -19,6 +19,22 @@ The encoding to use when parsing a byte string pattern.
 """
 
 
+def _collapse_star_runs(segments: list[str]) -> list[str]:
+	"""
+	Replace each pattern segment that consists only of three or more asterisks
+	(e.g., ``***``) with a double-asterisk (``**``). Git's wildmatch treats a run
+	of asterisks as a single globstar when it spans a whole path segment.
+
+	*segments* (:class:`list` of :class:`str`) are the pattern segments.
+
+	Returns the modified segments (:class:`list` of :class:`str`).
+	"""
+	return [
+		'**' if len(seg) > 2 and seg.count('*') == len(seg) else seg
+		for seg in segments
+	]
+
+
 class _GitIgnoreBasePattern(RegexPattern):
 	"""
 	.. warning:: This class is not part of the public API. It is subject to
@@ -111,7 +127,11 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 			elif char == '*':
 				# Multi-character wildcard. Match any string (except slashes), including
-				# an empty string.
+				# an empty string. Consecutive asterisks within a segment are equivalent
+				# to one. Collapse them.
+				while i < end and pattern[i] == '*':
+					i += 1
+
 				regex += '[^/]*'
 
 			elif char == '?':

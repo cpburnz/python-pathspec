@@ -261,6 +261,7 @@ Bug fixes:
 - `Pull #159`_: Preserve PathSpec state when backend reconstruction fails.
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Issue #161`_ / `Pull #162`_: Preserve custom patterns during automatic backend selection.
+- `Pull #167`_: A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
 - `Pull #173`_: Strip repeated './' prefixes before matching paths.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
@@ -280,6 +281,7 @@ Bug fixes:
 .. _`Pull #160`: https://github.com/cpburnz/python-pathspec/pull/160
 .. _`Issue #161`: https://github.com/cpburnz/python-pathspec/issues/161
 .. _`Pull #162`: https://github.com/cpburnz/python-pathspec/pull/162
+.. _`Pull #167`: https://github.com/cpburnz/python-pathspec/pull/167
 .. _`Pull #173`: https://github.com/cpburnz/python-pathspec/pull/173
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #175`: https://github.com/cpburnz/python-pathspec/pull/175

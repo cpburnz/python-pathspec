@@ -18,7 +18,8 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
-	_GitIgnoreBasePattern)
+	_GitIgnoreBasePattern,
+	_collapse_star_runs)
 
 
 class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
@@ -191,6 +192,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 		# Split pattern into segments.
 		orig_segs = pattern_str.split('/')
+
+		# Collapse multi-asterisk segments down to two here for consistency with the
+		# spec pattern.
+		orig_segs = _collapse_star_runs(orig_segs)
 
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.
