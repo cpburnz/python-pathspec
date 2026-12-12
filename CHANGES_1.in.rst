@@ -5,6 +5,7 @@
 API changes:
 
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
+- Removed: `RegexPattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 
 Bug fixes:
 
