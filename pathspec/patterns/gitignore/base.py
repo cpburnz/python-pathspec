@@ -37,25 +37,6 @@ def _has_ending_escape(pattern: str) -> bool:
 	return (len(pattern) - len(pattern.rstrip('\\'))) % 2 == 1
 
 
-def _is_escaped_separator_seg(pattern: str) -> bool:
-	"""
-	Determine whether the segment ends with a backslash escaping the following
-	slash (``\\/``) in a form that is supported. A segment that is only the
-	backslash (e.g., a leading ``\\/``), or only asterisks before it (e.g.,
-	``**\\/``), is not supported and is left to fail as an invalid pattern.
-
-	*pattern* (:class:`str`) is the pattern segment.
-
-	Returns whether the escaped slash is supported (:class:`bool`).
-	"""
-	if not _has_ending_escape(pattern):
-		return False
-
-	stripped = pattern[:-1]
-	is_globstar = len(stripped) > 1 and stripped.count('*') == len(stripped)
-	return bool(stripped) and not is_globstar
-
-
 def _strip_ending_escape(pattern: str) -> str:
 	"""
 	Strips the last unpaired backslash from a segment if there is one.
@@ -86,20 +67,23 @@ def _sub_bracket_range(match: re.Match[str]) -> str:
 	return match.group(0)
 
 
+_STAR_3P = re.compile(r'\*\*\*+')
+"""
+Matches three or more asterisks.
+"""
+
+
 def _collapse_star_runs(segments: list[str]) -> list[str]:
 	"""
 	Replace each pattern segment that consists only of three or more asterisks
-	(e.g., ``***``) with a double-asterisk (``**``). Git's wildmatch treats a run
-	of asterisks as a single globstar when it spans a whole path segment.
+	(e.g., ``***``) with a double-asterisk (``**``). Git treats a run of multiple
+	asterisks as a double-asterisk when it spans a whole path segment.
 
 	*segments* (:class:`list` of :class:`str`) are the pattern segments.
 
 	Returns the modified segments (:class:`list` of :class:`str`).
 	"""
-	return [
-		'**' if len(seg) > 2 and seg.count('*') == len(seg) else seg
-		for seg in segments
-	]
+	return [_STAR_3P.sub('**', seg) for seg in segments]
 
 
 class _GitIgnoreBasePattern(RegexPattern):

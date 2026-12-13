@@ -20,8 +20,6 @@ from .base import (
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
 	_collapse_star_runs,
-	_has_ending_escape,
-	_is_escaped_separator_seg,
 	_strip_ending_escape)
 
 
@@ -212,15 +210,6 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			# flag so that it is treated as '**' instead of '**/'.
 			is_dir_pattern = False
 
-		if any(
-			_has_ending_escape(seg) and not next_seg
-			for seg, next_seg in zip(orig_segs, orig_segs[1:])
-		):
-			# EDGE CASE: An escaped slash followed by another slash or ending the
-			# pattern (e.g., ``a\/`` or ``a\//``) is not supported. Keep treating it
-			# as an invalid pattern.
-			raise GitIgnorePatternError(f"Invalid git pattern: {original_pattern!r}")
-
 		# Normalize pattern to make processing easier.
 		try:
 			pattern_segs, override_regex = cls.__normalize_segments(
@@ -276,8 +265,8 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
-			if i < end and _is_escaped_separator_seg(seg):
-				# Remove a backslash escape that was paired with a slash (`\/`).
+			# Remove a backslash escape that was paired with a slash (`\/`).
+			if i < end:
 				seg = _strip_ending_escape(seg)
 
 			if seg == '**':

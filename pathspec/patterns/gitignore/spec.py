@@ -24,7 +24,6 @@ from .base import (
 	_RangeError,
 	_collapse_star_runs,
 	_has_ending_escape,
-	_is_escaped_separator_seg,
 	_strip_ending_escape)
 
 _DIR_MARK = 'ps_d'
@@ -239,14 +238,13 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		# normalization.
 		is_dir_pattern = not orig_segs[-1]
 
-		if any(
-			_has_ending_escape(seg) and not next_seg
-			for seg, next_seg in zip(orig_segs, orig_segs[1:])
-		):
-			# EDGE CASE: An escaped slash followed by another slash or ending the
-			# pattern (e.g., ``a\/`` or ``a\//``) is not supported. Keep treating it
-			# as an invalid pattern.
-			raise GitIgnorePatternError(f"Invalid git pattern: {original_pattern!r}")
+		if orig_segs[0] == '\\':
+			# Git treats a starting escaped slash as a no match (i.e., `\/...`).
+			return (None, None)
+
+		if is_dir_pattern and _has_ending_escape(orig_segs[-2]):
+			# Git treats an ending escaped slash as a no match (i.e., `...\/`).
+			return (None, None)
 
 		# Normalize pattern to make processing easier.
 		try:
@@ -315,8 +313,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
-			if i < end and _is_escaped_separator_seg(seg):
-				# Remove a backslash escape that was paired with a slash (`\/`).
+			if i < end and seg != '**\\':
+				# Remove a backslash escape that was paired with a slash (`\/`). Except
+				# `**\` which needs to be special-cased.
 				seg = _strip_ending_escape(seg)
 
 			if seg == '**':
@@ -352,6 +351,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				if seg == '*':
 					# Match whole path segment.
 					out_parts.append('[^/]+')
+
+				elif seg == '**\\' and i < end:
+					# EDGE CASE: Git does not match a root path with `**\` like it does
+					# `**`. A final `**\` is a trailing backslash, which is handled above
+					# as an invalid pattern.
+					out_parts.append('(?s:.+)')
 
 				else:
 					# Match segment glob pattern.

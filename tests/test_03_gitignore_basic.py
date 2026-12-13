@@ -36,17 +36,12 @@ ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
 	(r'a\/[bc].py', ['a/b.py', 'a/c.py'], ['a/d.py', 'x/a/b.py']),
 	(r'a\/*/b', ['a/x/b'], ['a/b', 'a/x/y/b']),
 	(r'a\/**/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/b', 'a/c']),
+	(r'**\/b', ['a/b', 'a/x/b', 'a/b/child', 'b'], ['a/c']),
+	(r'***\/b', ['a/b', 'a/x/b', 'b'], ['a/c']),
+	(r'a/**\/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/x/b']),
 ]
 """
-Escaped slash test cases.
-"""
-
-ESCAPED_SLASH_UNSUPPORTED_CASES: list[str] = [
-	r'\/a', r'a\/', r'a/**\/', r'a\/b\/', r'**\/b', r'***\/b', r'a/**\/b',
-]
-"""
-Escaped slash cases that are not supported on 1.x. They still raise
-:class:`.GitIgnorePatternError`.
+Escaped slash pattern test cases.
 """
 
 
@@ -74,6 +69,12 @@ class EscapedSlashTest(unittest.TestCase):
 				with self.assertRaises(GitIgnorePatternError):
 					GitIgnoreBasicPattern(line)
 
+	def test_leading_and_terminal_slashes(self):
+		for line in [r'\/a', r'a\/', r'a/**\/', r'a\/b\/']:
+			with self.subTest(line=line):
+				pattern = GitIgnoreBasicPattern(line)
+				self.assertIsNotNone(pattern.regex)
+
 	def test_pattern_matching(self):
 		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
 			with self.subTest(line=line):
@@ -85,12 +86,6 @@ class EscapedSlashTest(unittest.TestCase):
 							path in included,
 							path,
 						)
-
-	def test_unsupported(self):
-		for line in ESCAPED_SLASH_UNSUPPORTED_CASES:
-			with self.subTest(line=line):
-				with self.assertRaises(GitIgnorePatternError):
-					GitIgnoreBasicPattern(line)
 
 
 class GitIgnoreBasicPatternTest(unittest.TestCase):
