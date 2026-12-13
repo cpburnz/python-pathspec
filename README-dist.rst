@@ -254,6 +254,7 @@ Bug fixes:
 - The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
 - `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
+- `Issue #146`_: A gitignore pattern that is only an exclamation mark (`!` or `! `) is now a null pattern instead of raising `GitIgnorePatternError`, matching Git.
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #151`_: Preserve externally compiled regex flags during backend selection.
 - `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
@@ -274,6 +275,7 @@ Bug fixes:
 
 .. _`Pull #135`: https://github.com/cpburnz/python-pathspec/pull/135
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
+.. _`Issue #146`: https://github.com/cpburnz/python-pathspec/issues/146
 .. _`Pull #149`: https://github.com/cpburnz/python-pathspec/pull/149
 .. _`Pull #151`: https://github.com/cpburnz/python-pathspec/pull/151
 .. _`Pull #156`: https://github.com/cpburnz/python-pathspec/pull/156

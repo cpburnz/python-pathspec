@@ -639,9 +639,13 @@ class GitIgnoreSpecPatternTest(unittest.TestCase):
 
 	def test_09_single_exclamation_mark_fail(self):
 		"""
-		Test an escape on a line by itself.
+		Test an exclamation mark on a line by itself.
 		"""
-		self._check_invalid_pattern('!')
+		for line in ['!', '! ']:
+			with self.subTest(line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				self.assertIsNone(pattern.include)
+				self.assertIsNone(pattern.regex)
 
 	def test_10_escape_asterisk_end(self):
 		"""
