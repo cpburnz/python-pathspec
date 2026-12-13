@@ -24,7 +24,8 @@ from .base import (
 	_RangeError,
 	_collapse_star_runs,
 	_has_ending_escape,
-	_strip_ending_escape)
+	_strip_ending_escape,
+	_strip_trailing_ws)
 
 _DIR_MARK = 'ps_d'
 """
@@ -185,14 +186,8 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		original_pattern = pattern_str
 		del pattern
 
-		if pattern_str.endswith('\\ '):
-			# EDGE CASE: Spaces can be escaped with backslash. If a pattern that ends
-			# with a backslash is followed by a space, do not strip from the left.
-			pass
-		else:
-			# EDGE CASE: Leading spaces should be kept (only trailing spaces should be
-			# removed). Git does not remove leading spaces.
-			pattern_str = pattern_str.rstrip()
+		# Strip trailing whitespace.
+		pattern_str = _strip_trailing_ws(pattern_str)
 
 		regex: Optional[str]
 		include: Optional[bool]

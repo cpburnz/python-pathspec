@@ -12,7 +12,8 @@ from pathspec import (
 	PathSpec)
 from pathspec.patterns.gitignore.base import (
 	_BYTES_ENCODING,
-	_GitIgnoreBasePattern)
+	_GitIgnoreBasePattern,
+	_strip_trailing_ws)
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.patterns.gitignore.spec import (
@@ -20,6 +21,43 @@ from pathspec.patterns.gitignore.spec import (
 
 from .util import (
 	require_backend)
+
+BS = '\\'
+"""
+Backslash character.
+"""
+
+TRAILING_WS_CASES: list[tuple[str, str]] = [
+	('probe \n', 'probe'),
+	('probe \r', 'probe'),
+	('probe \r\n', 'probe'),
+	('probe\n', 'probe'),
+	('probe\r', 'probe'),
+	('probe\r\n', 'probe'),
+	('probe\\ \n', 'probe\\ '),
+	('probe\\ \r', 'probe\\ '),
+	('probe\\ \r\n', 'probe\\ '),
+	('probe\\\n', 'probe\\'),
+	('probe\\\r\n', 'probe\\'),
+]
+"""
+Trailing whitespace test cases: the line, and the pattern after stripping. The
+cases from master that keep a carriage return as part of the filename (#181)
+are not on 1.x.
+"""
+
+TRAILING_WS_ESCAPE_CASES: list[tuple[str, str]] = [
+	('probe\\ \n', 'probe '),
+	('probe\\ \r\n', 'probe '),
+	('probe\\  ', 'probe '),
+	('probe\\\\ ', 'probe\\'),
+	('probe\\\\\\ \n', 'probe\\ '),
+	('probe\\\t', 'probe\t'),
+]
+"""
+Escaped trailing whitespace test cases: the line, and the filename it matches.
+Confirmed with git check-ignore (v2.43.0).
+"""
 
 BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
 	('a[!x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
@@ -93,6 +131,49 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 			expect_val = char_to_escaped.get(char, char)
 			self.assertEqual(escape_val, expect_val)
 
+	def test_02_strip_trailing_ws_1_even_bs(self):
+		"""
+		Tests that trailing spaces preceded by an even number of backslashes is
+		unescaped and stripped.
+		"""
+		for n in (0, 2, 4):
+			with self.subTest(n=n):
+				bs = BS*n
+				ws = ' '*n
+				val = _strip_trailing_ws(f' foo{bs}{ws}')
+				self.assertEqual(val, f' foo{bs}')
+
+	def test_02_strip_trailing_ws_2_odd_bs(self):
+		"""
+		Tests that trailing spaces preceded by an odd number of backslashes is
+		escaped and stripped.
+		"""
+		for n in (0, 1, 3):
+			with self.subTest(n=n):
+				bs = BS*n
+				ws = ' '*n
+				val = _strip_trailing_ws(f' foo{bs}{ws}')
+				self.assertEqual(val, f' foo{bs}{ws[:1]}')
+
+	def test_02_strip_trailing_ws_3_v1_whitespace(self):
+		"""
+		Unescaped trailing whitespace other than spaces is still stripped on 1.x,
+		as in v1.1.1 (Git keeps it as part of the filename; see #150 and #181).
+		An escaped whitespace character is kept.
+		"""
+		for wc, ending in product(
+			['\t', '\v', '\f', '\xa0', '\r'],
+			['', ' ', '\n', '\r\n', ' \n'],
+		):
+			with self.subTest(wc=wc, ending=ending):
+				self.assertEqual(_strip_trailing_ws(f'foo{wc}{ending}'), 'foo')
+				# A final CR is the line ending, which cannot be escaped.
+				is_line_end = wc == '\r' and ending in ('', '\n')
+				self.assertEqual(
+					_strip_trailing_ws(f'foo{BS}{wc}{ending}'),
+					f'foo{BS}' if is_line_end else f'foo{BS}{wc}',
+				)
+
 
 class BracketSeparatorTest(unittest.TestCase):
 	"""
@@ -155,3 +236,23 @@ class StarRunTest(unittest.TestCase):
 					self.assertTrue(spec.match_file(path), path)
 				for path in misses:
 					self.assertFalse(spec.match_file(path), path)
+
+
+class TrailingWsTest(unittest.TestCase):
+	"""
+	Tests trailing whitespace stripping against Git's behavior.
+	"""
+
+	def test_1_line_ending_before_spaces(self):
+		for line, expected in TRAILING_WS_CASES:
+			with self.subTest(line=line):
+				self.assertEqual(_strip_trailing_ws(line), expected)
+
+	def test_2_pattern_matching(self):
+		for factory, (line, filename) in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern), TRAILING_WS_ESCAPE_CASES,
+		):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+				self.assertIsNotNone(pattern.match_file(filename), filename)
+				self.assertIsNone(pattern.match_file('probe'))

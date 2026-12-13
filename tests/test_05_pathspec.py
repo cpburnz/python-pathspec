@@ -486,7 +486,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 					'./src/test2/c/c.txt',
 				}, debug)
 
-	def test_01_empty_path_1(self):
+	def test_01_escaped_path_1(self):
 		"""
 		Tests that patterns that end with an escaped space will be treated properly.
 		"""
@@ -495,11 +495,12 @@ class PathSpecTest(PathSpecMixin, TestCase):
 			'abc\\ ',
 		]):
 			with sub_test() as spec:
+				# Confirmed results with git check-ignore (v2.43.0).
 				files = {
-					' ',
-					'  ',
-					'abc ',
-					'somefile',
+					' ',         # 1:\
+					'  ',        # -
+					'abc ',      # 2:abc\
+					'somefile',  # -
 				}
 
 				results = list(spec.check_files(files))
@@ -511,16 +512,30 @@ class PathSpecTest(PathSpecMixin, TestCase):
 					'abc ',
 				}, debug)
 
-	def test_01_empty_path_2(self):
+	def test_01_escaped_path_2(self):
 		"""
 		Tests that patterns that end with an escaped space will be treated properly.
 		"""
-		with self.assertRaises(GitIgnorePatternError):
-			# An escape with double spaces is invalid. Disallow it. Better to be
-			# safe than sorry.
-			PathSpec.from_lines('gitignore', [
-				'\\  ',
-			], backend='simple')
+		for sub_test in self.specs_from_lines('gitignore', [
+			'even\\\\\\\\  ',
+			'odd\\\\\\ ',
+		]):
+			with sub_test() as spec:
+				# Confirmed results with git check-ignore (v2.43.0).
+				files = {
+					'even\\\\',  # 1:even\\\\
+					'odd\\ ',    # 2:odd\\\
+				}
+
+				# Do not normalize Window's paths for this test.
+				results = list(spec.check_files(files, separators=['/']))
+				includes = get_includes(results)
+				debug = debug_results(spec, results)
+
+				self.assertEqual(includes, {
+					'even\\\\',
+					'odd\\ ',
+				}, debug)
 
 	def test_01_match_file_1_include(self):
 		"""

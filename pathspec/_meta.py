@@ -68,6 +68,7 @@ __credits__ = [
 	"Yilei <https://github.com/yilei>",
 	"Cohen Karnell <https://github.com/ckarnell>",
 	"Jack Walker <https://github.com/jackwalkerlabs>",
+	"Cristian Ramirez <https://github.com/Str0k>",
 	"Alan <https://github.com/shkyyy18>",
 	"Cheruku Sri Charan Reddy <https://github.com/sricharanreddycheruku>",
 	"Larry Gao <https://github.com/Larry-Labs>",

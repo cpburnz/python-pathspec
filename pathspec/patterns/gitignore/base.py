@@ -51,6 +51,44 @@ def _strip_ending_escape(pattern: str) -> str:
 		return pattern
 
 
+def _strip_trailing_ws(pattern: str) -> str:
+	"""
+	Remove one line ending, then strip trailing whitespace from the pattern while
+	considering that whitespace can be escaped.
+
+	*pattern* (:class:`str`) is the pattern.
+
+	Returns the modified pattern (:class:`str`).
+	"""
+	# Git removes the LF and one terminal CR before trimming spaces. The line
+	# ending cannot be escaped.
+	pattern = pattern.removesuffix('\n').removesuffix('\r')
+
+	i = len(pattern) - 1
+	if i == -1 or not pattern[i].isspace():
+		# Fast path: pattern does not end with whitespace. Nothing to strip.
+		return pattern
+
+	# Scan past whitespace.
+	i -= 1
+	while i >= 0 and pattern[i].isspace():
+		i -= 1
+
+	last_ws = i + 1
+
+	# Count backslashes.
+	while i >= 0 and pattern[i] == '\\':
+		i -= 1
+
+	bs_count = last_ws - i - 1
+	if bs_count % 2 == 1:
+		# Odd count, first whitespace character is escaped, strip the rest.
+		last_ws += 1
+
+	# Strip trailing whitespace.
+	return pattern[:last_ws]
+
+
 def _sub_bracket_range(match: re.Match[str]) -> str:
 	"""
 	Translate a character range matched by :data:`_BRACKET_RANGE_REGEX`. A
