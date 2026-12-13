@@ -26,6 +26,50 @@ Matches a character range inside the body of a regex bracket expression
 """
 
 
+def _has_ending_escape(pattern: str) -> bool:
+	"""
+	Determine whether there is an unpaired backslash ending the segment.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	Returns whether there is an ending escape (:class:`bool`).
+	"""
+	return (len(pattern) - len(pattern.rstrip('\\'))) % 2 == 1
+
+
+def _is_escaped_separator_seg(pattern: str) -> bool:
+	"""
+	Determine whether the segment ends with a backslash escaping the following
+	slash (``\\/``) in a form that is supported. A segment that is only the
+	backslash (e.g., a leading ``\\/``), or only asterisks before it (e.g.,
+	``**\\/``), is not supported and is left to fail as an invalid pattern.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	Returns whether the escaped slash is supported (:class:`bool`).
+	"""
+	if not _has_ending_escape(pattern):
+		return False
+
+	stripped = pattern[:-1]
+	is_globstar = len(stripped) > 1 and stripped.count('*') == len(stripped)
+	return bool(stripped) and not is_globstar
+
+
+def _strip_ending_escape(pattern: str) -> str:
+	"""
+	Strips the last unpaired backslash from a segment if there is one.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	Returns the modified pattern (:class:`str`).
+	"""
+	if _has_ending_escape(pattern):
+		return pattern[:-1]
+	else:
+		return pattern
+
+
 def _sub_bracket_range(match: re.Match[str]) -> str:
 	"""
 	Translate a character range matched by :data:`_BRACKET_RANGE_REGEX`. A

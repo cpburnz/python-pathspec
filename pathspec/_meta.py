@@ -76,6 +76,7 @@ __credits__ = [
 	"Muneeb Sheikh <https://github.com/muneikh>",
 	"Jared Ji <https://github.com/xingzhao-ji>",
 	"Manoj <https://github.com/manoj-1407>",
+	"KennySimpson <https://github.com/KennyMcSimpson>",
 	"AlexXuz <https://github.com/AlexXuz>",
 	"Luxe7 <https://github.com/Luxe7>",
 	"mayankdhingra02 <https://github.com/mayankdhingra02>",

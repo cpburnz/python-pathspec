@@ -22,7 +22,10 @@ from .base import (
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
 	_RangeError,
-	_collapse_star_runs)
+	_collapse_star_runs,
+	_has_ending_escape,
+	_is_escaped_separator_seg,
+	_strip_ending_escape)
 
 _DIR_MARK = 'ps_d'
 """
@@ -221,6 +224,11 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			# files).
 			return (None, None)
 
+		if _has_ending_escape(pattern_str):
+			# EDGE CASE: The gitignore docs say a trailing backslash is invalid and
+			# never matches.
+			return (None, None)
+
 		# Split pattern into segments.
 		orig_segs = pattern_str.split('/')
 
@@ -230,6 +238,15 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.
 		is_dir_pattern = not orig_segs[-1]
+
+		if any(
+			_has_ending_escape(seg) and not next_seg
+			for seg, next_seg in zip(orig_segs, orig_segs[1:])
+		):
+			# EDGE CASE: An escaped slash followed by another slash or ending the
+			# pattern (e.g., ``a\/`` or ``a\//``) is not supported. Keep treating it
+			# as an invalid pattern.
+			raise GitIgnorePatternError(f"Invalid git pattern: {original_pattern!r}")
 
 		# Normalize pattern to make processing easier.
 		try:
@@ -298,6 +315,10 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
+			if i < end and _is_escaped_separator_seg(seg):
+				# Remove a backslash escape that was paired with a slash (`\/`).
+				seg = _strip_ending_escape(seg)
+
 			if seg == '**':
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will

@@ -22,6 +22,76 @@ _DIR_OPT = '(?:/|$)'
 Optional directory ending.
 """
 
+ESCAPED_SLASH_FAIL_CASES: list[str] = ['\\', 'a\\', '**\\', 'a/**\\']
+"""
+Trailing backslash test cases.
+"""
+
+ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
+	(r'a\/b', ['a/b', 'a/b/child'], ['a', 'ab', 'x/a/b']),
+	(r'/a\/b', ['a/b', 'a/b/child'], ['ab', 'x/a/b']),
+	(r'a\/b\/c', ['a/b/c', 'a/b/c/child'], ['a/b', 'x/a/b/c']),
+	(r'a\/b/', ['a/b/', 'a/b/child'], ['a/b', 'x/a/b/child']),
+	(r'a\/b*.py', ['a/b.py', 'a/beta.py'], ['a/b.txt', 'x/a/b.py']),
+	(r'a\/[bc].py', ['a/b.py', 'a/c.py'], ['a/d.py', 'x/a/b.py']),
+	(r'a\/*/b', ['a/x/b'], ['a/b', 'a/x/y/b']),
+	(r'a\/**/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/b', 'a/c']),
+]
+"""
+Escaped slash test cases.
+"""
+
+ESCAPED_SLASH_UNSUPPORTED_CASES: list[str] = [
+	r'\/a', r'a\/', r'a/**\/', r'a\/b\/', r'**\/b', r'***\/b', r'a/**\/b',
+]
+"""
+Escaped slash cases that are not supported on 1.x. They still raise
+:class:`.GitIgnorePatternError`.
+"""
+
+
+class EscapedSlashTest(unittest.TestCase):
+	"""
+	Tests escaped slashes against Git's behavior.
+	"""
+
+	def test_backslash_parity(self):
+		for count in (1, 2, 3, 4):
+			line = 'a' + '\\' * count + '/b'
+			path = 'a' + '\\' * (count // 2) + '/b'
+			other = 'a' + '\\' * (count // 2 + 1) + '/b'
+			with self.subTest(count=count, line=line):
+				pattern = GitIgnoreBasicPattern(line)
+				self.assertIsNotNone(pattern.match_file(path), path)
+				self.assertIsNone(pattern.match_file(other), other)
+
+	def test_failures(self):
+		"""
+		Test a trailing backslash raises (as with ``errors='legacy'`` on 2.x).
+		"""
+		for line in ESCAPED_SLASH_FAIL_CASES:
+			with self.subTest(line=line):
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreBasicPattern(line)
+
+	def test_pattern_matching(self):
+		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
+			with self.subTest(line=line):
+				pattern = GitIgnoreBasicPattern(line)
+				for path in included + excluded:
+					with self.subTest(path=path):
+						self.assertEqual(
+							bool(pattern.match_file(path)),
+							path in included,
+							path,
+						)
+
+	def test_unsupported(self):
+		for line in ESCAPED_SLASH_UNSUPPORTED_CASES:
+			with self.subTest(line=line):
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreBasicPattern(line)
+
 
 class GitIgnoreBasicPatternTest(unittest.TestCase):
 	"""

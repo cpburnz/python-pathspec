@@ -17,7 +17,7 @@ Bug fixes:
 - The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
 - `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
-- `Issue #146`_: A gitignore pattern that is only an exclamation mark (`!` or `! `) is now a null pattern instead of raising `GitIgnorePatternError`, matching Git.
+- `Issue #146`_: A gitignore pattern that is only an exclamation mark (`!` or `! `) is now a null pattern instead of raising `GitIgnorePatternError`, matching Git. For `GitIgnoreSpec`, so is a pattern ending with an unpaired backslash (e.g., `\`, `foo\`, `**\`).
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #151`_: Preserve externally compiled regex flags during backend selection.
 - `Pull #156`_: Avoid following symbolic link targets when checking file types in `iter_tree_files(follow_links=False)` / `iter_tree_entries(follow_links=False)`.
@@ -27,6 +27,7 @@ Bug fixes:
 - `Issue #161`_ / `Pull #162`_: Preserve custom patterns during automatic backend selection.
 - `Pull #163`_: Keep gitignore bracket expressions within path segments.
 - `Pull #167`_: A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
+- `Pull #170`_: Match escaped path separators inside gitignore patterns (e.g., `a\/b`) instead of raising `GitIgnorePatternError`.
 - `Pull #173`_: Strip repeated './' prefixes before matching paths.
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
@@ -49,6 +50,7 @@ Bug fixes:
 .. _`Pull #162`: https://github.com/cpburnz/python-pathspec/pull/162
 .. _`Pull #163`: https://github.com/cpburnz/python-pathspec/pull/163
 .. _`Pull #167`: https://github.com/cpburnz/python-pathspec/pull/167
+.. _`Pull #170`: https://github.com/cpburnz/python-pathspec/pull/170
 .. _`Pull #173`: https://github.com/cpburnz/python-pathspec/pull/173
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #175`: https://github.com/cpburnz/python-pathspec/pull/175

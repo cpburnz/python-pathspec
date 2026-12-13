@@ -21,6 +21,77 @@ from pathspec.patterns.gitwildmatch import (
 from pathspec.util import (
 	lookup_pattern)
 
+ESCAPED_SLASH_FAIL_CASES: list[str] = ['\\', 'a\\', '**\\', 'a/**\\']
+"""
+Trailing backslash test cases.
+"""
+
+ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
+	(r'a\/b', ['a/b', 'a/b/child'], ['a', 'ab', 'x/a/b']),
+	(r'/a\/b', ['a/b', 'a/b/child'], ['ab', 'x/a/b']),
+	(r'a\/b\/c', ['a/b/c', 'a/b/c/child'], ['a/b', 'x/a/b/c']),
+	(r'a\/b/', ['a/b/', 'a/b/child'], ['a/b', 'x/a/b/child']),
+	(r'a\/b*.py', ['a/b.py', 'a/beta.py'], ['a/b.txt', 'x/a/b.py']),
+	(r'a\/[bc].py', ['a/b.py', 'a/c.py'], ['a/d.py', 'x/a/b.py']),
+	(r'a\/*/b', ['a/x/b'], ['a/b', 'a/x/y/b']),
+	(r'a\/**/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/b', 'a/c']),
+]
+"""
+Escaped slash test cases.
+"""
+
+ESCAPED_SLASH_UNSUPPORTED_CASES: list[str] = [
+	r'\/a', r'a\/', r'a/**\/', r'a\/b\/', r'**\/b', r'***\/b', r'a/**\/b',
+]
+"""
+Escaped slash cases that are not supported on 1.x. They still raise
+:class:`.GitIgnorePatternError`.
+"""
+
+
+class EscapedSlashTest(unittest.TestCase):
+	"""
+	Tests escaped slashes against Git's behavior.
+	"""
+
+	def test_backslash_parity(self):
+		for count in (1, 2, 3, 4):
+			line = 'a' + '\\' * count + '/b'
+			path = 'a' + '\\' * (count // 2) + '/b'
+			other = 'a' + '\\' * (count // 2 + 1) + '/b'
+			with self.subTest(count=count, line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				self.assertIsNotNone(pattern.match_file(path), path)
+				self.assertIsNone(pattern.match_file(other), other)
+
+	def test_failures(self):
+		"""
+		Test a trailing backslash is a null pattern (as with ``errors='git'`` on 2.x).
+		"""
+		for line in ESCAPED_SLASH_FAIL_CASES:
+			with self.subTest(line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				self.assertIsNone(pattern.regex)
+				self.assertIsNone(pattern.include)
+
+	def test_pattern_matching(self):
+		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
+			with self.subTest(line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				for path in included + excluded:
+					with self.subTest(path=path):
+						self.assertEqual(
+							bool(pattern.match_file(path)),
+							path in included,
+							path,
+						)
+
+	def test_unsupported(self):
+		for line in ESCAPED_SLASH_UNSUPPORTED_CASES:
+			with self.subTest(line=line):
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreSpecPattern(line)
+
 
 class GitIgnoreSpecPatternTest(unittest.TestCase):
 	"""
@@ -631,11 +702,13 @@ class GitIgnoreSpecPatternTest(unittest.TestCase):
 			pattern = GitIgnoreSpecPattern(escaped)
 			self.assertEqual(set(filter(pattern.match_file, [fname])), {fname}, (fname, escaped))
 
-	def test_09_single_escape_fail(self):
+	def test_09_single_backslash_fail(self):
 		"""
-		Test an escape on a line by itself.
+		Test a backslash on a line by itself.
 		"""
-		self._check_invalid_pattern('\\')
+		pattern = GitIgnoreSpecPattern('\\')
+		self.assertIsNone(pattern.include)
+		self.assertIsNone(pattern.regex)
 
 	def test_09_single_exclamation_mark_fail(self):
 		"""
