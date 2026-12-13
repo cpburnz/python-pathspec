@@ -7,6 +7,7 @@ Change History
 
 API changes:
 
+- Deprecated: `pathspec.util.RecursionError` is now an alias for `pathspec.util.RecursivePathError`. Python has had a built-in named `RecursionError` since 3.5. The alias will be removed from `from pathspec import *` and `from pathspec.util import *` in 2.0.
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Removed: `RegexPattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 - The re2 and hyperscan backends now raise `ValueError` instead of `TypeError` for a pattern they cannot match (e.g., one that is not a `RegexPattern`). With the default "best" backend, such patterns use the simple backend instead.

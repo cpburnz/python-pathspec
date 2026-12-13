@@ -2,8 +2,7 @@
 The *pathspec* package provides pattern matching for file paths. So far this
 only includes Git's *gitignore* patterns.
 
-The following classes are imported and made available from the root of the
-`pathspec` package:
+The following classes are exposed from the root of the `pathspec` package:
 
 -	:class:`pathspec.gitignore.GitIgnoreSpec`
 
@@ -13,13 +12,18 @@ The following classes are imported and made available from the root of the
 
 -	:class:`pathspec.pattern.RegexPattern`
 
--	:class:`pathspec.util.RecursionError`
+-	:class:`pathspec.util.RecursivePathError`
 
-The following functions are also imported:
+The following functions are also exposed:
 
 -	:func:`pathspec.util.lookup_pattern`
 
-The following deprecated functions are also imported to maintain backward
+The following deprecated classes are exposed to maintain backward
+compatibility:
+
+-	`pathspec.util.RecursionError`
+
+The following deprecated functions are also exposed to maintain backward
 compatibility:
 
 -	:func:`pathspec.util.iter_tree`
@@ -35,7 +39,8 @@ from .pattern import (
 	Pattern,
 	RegexPattern)
 from .util import (
-	RecursionError,
+	RecursionError,  # Deprecated since 1.1.2.
+	RecursivePathError,
 	iter_tree,  # Deprecated since 0.10.0.
 	lookup_pattern,
 	match_files)  # Deprecated since 0.10.0.
@@ -52,12 +57,13 @@ from ._version import (
 from . import patterns
 
 # Declare private imports as part of the public interface. Deprecated imports
-# are deliberately excluded.
+# are deliberately excluded, except `RecursionError` on 1.x.
 __all__ = [
 	'GitIgnoreSpec',
 	'PathSpec',
 	'Pattern',
 	'RecursionError',
+	'RecursivePathError',
 	'RegexPattern',
 	'__author__',
 	'__copyright__',

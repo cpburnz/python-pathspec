@@ -23,10 +23,11 @@ from unittest.mock import (
 	patch)
 
 import pathspec
+import pathspec.util
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.util import (
-	RecursionError,
+	RecursivePathError,
 	check_match_file,
 	detailed_match_files,
 	iter_tree_entries,
@@ -490,7 +491,7 @@ class IterTreeTest(unittest.TestCase):
 		self.make_links([
 			('Dir/Self', 'Dir'),
 		])
-		with self.assertRaises(RecursionError) as context:
+		with self.assertRaises(RecursivePathError) as context:
 			set(iter_tree_entries(self.temp_dir))
 
 		self.assertEqual(context.exception.first_path, 'Dir')
@@ -510,7 +511,7 @@ class IterTreeTest(unittest.TestCase):
 		self.make_links([
 			('Dir/Self', 'Dir'),
 		])
-		with self.assertRaises(RecursionError) as context:
+		with self.assertRaises(RecursivePathError) as context:
 			set(iter_tree_files(self.temp_dir))
 
 		self.assertEqual(context.exception.first_path, 'Dir')
@@ -536,7 +537,7 @@ class IterTreeTest(unittest.TestCase):
 			('B/Cx', 'C'),
 			('C/Ax', 'A'),
 		])
-		with self.assertRaises(RecursionError) as context:
+		with self.assertRaises(RecursivePathError) as context:
 			set(iter_tree_entries(self.temp_dir))
 
 		self.assertIn(context.exception.first_path, ('A', 'B', 'C'))
@@ -566,7 +567,7 @@ class IterTreeTest(unittest.TestCase):
 			('B/Cx', 'C'),
 			('C/Ax', 'A'),
 		])
-		with self.assertRaises(RecursionError) as context:
+		with self.assertRaises(RecursivePathError) as context:
 			set(iter_tree_files(self.temp_dir))
 
 		self.assertIn(context.exception.first_path, ('A', 'B', 'C'))
@@ -1073,3 +1074,52 @@ class NormalizeFileTest(unittest.TestCase):
 				file = '././build/output.txt'
 				self.assertTrue(spec.match_file(file))
 				self.assertEqual(list(spec.match_files([file])), [file])
+
+
+class RecursionErrorDeprecationTest(unittest.TestCase):
+	"""
+	Test the :class:`pathspec.util.RecursionError` deprecations. On 1.x,
+	`RecursionError` is a plain alias of :exc:`.RecursivePathError` without a
+	warning, so it is still provided by star imports.
+	"""
+
+	def test_01_package_attribute(self):
+		"""
+		Test `pathspec.RecursionError` is the new class.
+		"""
+		self.assertIs(pathspec.RecursionError, RecursivePathError)
+
+	def test_02_util_attribute(self):
+		"""
+		Test `pathspec.util.RecursionError` is the new class.
+		"""
+		self.assertIs(pathspec.util.RecursionError, RecursivePathError)
+
+	def test_03_from_import(self):
+		"""
+		Test `from pathspec import RecursionError` returns the new class.
+		"""
+		from pathspec import RecursionError as cls
+		self.assertIs(cls, RecursivePathError)
+
+	def test_04_star_import(self):
+		"""
+		Test `from pathspec import *` and `from pathspec.util import *` still
+		provide `RecursionError` as on 1.1.1.
+		"""
+		for module in ('pathspec', 'pathspec.util'):
+			with self.subTest(module=module):
+				namespace = {}
+				exec(f"from {module} import *", namespace)
+				self.assertIs(namespace['RecursionError'], RecursivePathError)
+				self.assertIs(namespace['RecursivePathError'], RecursivePathError)
+
+		self.assertIn('RecursionError', pathspec.__all__)
+		self.assertIn('RecursivePathError', pathspec.__all__)
+
+	def test_05_raised(self):
+		"""
+		Test catching the deprecated name still catches the raised exception.
+		"""
+		with self.assertRaises(pathspec.util.RecursionError):
+			raise RecursivePathError(real_path='a', first_path='b', second_path='c')
