@@ -72,6 +72,7 @@ __credits__ = [
 	"Alan <https://github.com/shkyyy18>",
 	"Cheruku Sri Charan Reddy <https://github.com/sricharanreddycheruku>",
 	"Larry Gao <https://github.com/Larry-Labs>",
+	"Gyanu Mayank <https://github.com/gyanu2507>",
 	"Norna <https://github.com/Master-Norna>",
 	"Luochenchen <https://github.com/harbinresearcher>",
 	"Muneeb Sheikh <https://github.com/muneikh>",

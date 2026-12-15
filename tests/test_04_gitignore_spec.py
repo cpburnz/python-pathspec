@@ -999,6 +999,33 @@ class GitIgnoreSpecPatternTest(unittest.TestCase):
 				self.assertIsNone(pattern.regex)
 				self.assertIsNone(pattern.include)
 
+	def test_13_bracket_escape(self):
+		"""
+		Test that a backslash inside a bracket expression escapes the next
+		character, matching git's ``check-ignore``.
+		"""
+		for raw_pattern, positives, negatives in [
+			('[!\\]]', ['a', '\\'], [']']),
+			('[[:a\\][:alpha:]]', ['[', ':', 'a', ']', 'z'], ['1', '\\', '[:a]']),
+			('[[:alpha:]\\]]', ['a', ']'], ['5', '\\']),
+			('[\\!a]', ['!', 'a'], ['\\']),
+			('[\\[:alpha:]]', ['[]', ':]', 'a]'], ['a', 'b', '\\']),
+			('[\\\\]', ['\\'], ['a']),
+			('[\\]]', [']'], ['\\', '\\]']),
+			('[\\]a]', [']', 'a'], ['\\', '\\]a']),
+			('[\\^a]', ['^', 'a'], ['\\', 'b']),
+			('[\\n]', ['n'], ['\\', '\n']),
+			('[a\\-c]', ['a', '-', 'c'], ['b', '\\']),
+			('[a\\]]', ['a', ']'], ['\\', '\\]']),
+		]:
+			pattern = GitIgnoreSpecPattern(raw_pattern)
+			for path in positives:
+				with self.subTest(f"p={raw_pattern!r} match {path!r}"):
+					self.assertTrue(pattern.match_file(path))
+			for path in negatives:
+				with self.subTest(f"p={raw_pattern!r} no-match {path!r}"):
+					self.assertFalse(pattern.match_file(path))
+
 	def test_13_issue_77_1_negate_with_caret(self):
 		"""
 		Test negation using the caret symbol ("^").

@@ -14,18 +14,22 @@ from pathspec._typing import (
 	assert_unreachable)
 
 _BRACKET_TOKEN_REGEX = re.compile((
-	# Range. A literal backslash is already escaped (``\\\\``).
-	r'(\\\\|[^\\])-(\\\\|[^\\])'
+	# Range, including escaped endpoints.
+	r'(\\.|[^\\])-(\\.|[^\\])'
+	# Escaped character.
+	r'|\\(.)'
 	# POSIX class.
 	r'|\[:(\^?)([^\]]*):\]'
 ), re.DOTALL)
 """
-Matches tokens inside the body of a regex bracket expression:
+Matches tokens inside a bracket expression:
 
 - A character range (groups 1 and 2).
 
--	A POSIX bracket character class token such as ``[:alpha:]``. Group 3 captures
-	a leading caret (unsupported by git); group 4 captures the class name.
+- A backslash escaped character (group 3).
+
+-	A POSIX bracket character class token such as ``[:alpha:]``. Group 4 captures
+	a leading caret (unsupported by git); group 5 captures the class name.
 """
 
 _BYTES_ENCODING = 'latin1'
@@ -107,6 +111,13 @@ def _find_bracket_end(pattern: str, start: int) -> tuple[int, bool]:
 
 	while index < end and pattern[index] != ']':
 		char = pattern[index]
+		if char == '\\':
+			# Escaped character.
+			index += 2
+			can_range = not in_range
+			in_range = False
+			continue
+
 		if (
 			char == '-' and can_range
 			and index + 1 < end and pattern[index + 1] != ']'
@@ -159,8 +170,7 @@ def _has_reversed_range(body: str) -> bool:
 	Determine whether the body of a bracket expression contains a reversed range
 	(e.g., ``z-a``), which Python's :mod:`re` rejects.
 
-	*body* (:class:`str`) is the body of the bracket expression with literal
-	backslashes already escaped (``\\\\``).
+	*body* (:class:`str`) is the body of the bracket expression.
 
 	Returns whether there is a reversed range (:class:`bool`).
 	"""
@@ -238,14 +248,14 @@ def _strip_trailing_ws(pattern: str) -> str:
 def _sub_bracket_token(match: re.Match[str]) -> str:
 	"""
 	Translate a single token matched by :data:`_BRACKET_TOKEN_REGEX`. A token can
-	be a range (groups 1 and 2), or a POSIX bracket character class (groups 3 and
-	4).
+	be a range (groups 1 and 2), a backslash escaped character (group 3), or a
+	POSIX bracket character class (groups 4 and 5).
 
 	*match* (:class:`re.Match`) is the match object.
 
 	Returns the replacement string (:class:`str`).
 	"""
-	range_start, range_end, class_negated, class_name = match.groups()
+	range_start, range_end, escape_char, class_negated, class_name = match.groups()
 
 	# Character range. A bracket expression cannot match a path separator (slash).
 	if range_start is not None:
@@ -256,6 +266,10 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 			return re.escape(range_start) + '-.0-' + re.escape(range_end)
 		else:
 			return re.escape(range_start) + '-' + re.escape(range_end)
+
+	if escape_char:
+		# Backslash escaped character.
+		return re.escape(escape_char)
 
 	# POSIX bracket character class.
 	class_regex = _POSIX_CLASS_TO_REGEX.get(class_name)
@@ -413,7 +427,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 				# class in the same expression.
 				keep_re_error = (
 					not git and j < end
-					and _has_reversed_range(pattern[i:j].replace('\\', '\\\\'))
+					and _has_reversed_range(pattern[i:j])
 				)
 
 				if j < end and class_dash and not keep_re_error and not git:
@@ -449,16 +463,17 @@ class _GitIgnoreBasePattern(RegexPattern):
 						expr += '^'
 						i += 1
 
-					# Build regex bracket expression. Escape slashes so they are treated
-					# as literal slashes by regex as defined by POSIX. A bracket expression
-					# cannot match a directory separator, so remove it from any range that
-					# spans it.
+					# Build regex bracket expression. A bracket expression cannot match a
+					# directory separator, so remove it from any range that spans it.
+					#
+					# A backslash escapes the next character (e.g. "[\]]" matches "]"),
+					# the same as the outside of a bracket expression.
 					#
 					# Translate POSIX character classes (e.g. "[:alpha:]") into their
 					# ASCII regex equivalents. Git supports these, but Python's `re` does
 					# not, so passing them through verbatim builds a broken regex that
 					# silently mismatches (and warns about a nested set).
-					raw_body = pattern[i:j - 1].replace('\\', '\\\\')
+					raw_body = pattern[i:j - 1]
 					try:
 						body = _BRACKET_TOKEN_REGEX.sub(_sub_bracket_token, raw_body)
 					except _PosixClassError:
@@ -469,7 +484,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 						# the regex raises `re.error` for the reversed range.
 						body = _BRACKET_TOKEN_REGEX.sub(
 							lambda match: (
-								re.escape(match.group(0)) if match.group(4) is not None
+								re.escape(match.group(0)) if match.group(5) is not None
 								else _sub_bracket_token(match)
 							),
 							raw_body,

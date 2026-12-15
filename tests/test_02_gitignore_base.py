@@ -84,6 +84,7 @@ BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
 	('a[!]-]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[!-x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[.-0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	(r'a[\.-\0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[!0-9]b', ['a.b', 'axb', 'dir/a.b', 'dir/axb'], ['a/b', 'dir/a/b']),
 ]
 """
@@ -268,8 +269,14 @@ class BracketRangeTest(unittest.TestCase):
 			('[[:alpha:][:digit:]]', ['a', 'Z', '5'], ['-', '[']),
 			# A leading ']' can start a range.
 			('[]-a]', [']', '^', 'a'], ['b']),
+			# A range can end with an escaped character.
+			('[#-\\]]', ['#', 'A', ']'], ['^']),
+			# An escaped character can start a range.
+			('[\\#-%]', ['#', '$', '%'], ['&']),
 			# A range can end with '[' if it does not look like a POSIX class.
 			('[#-[:x]', ['#', 'A', ':', 'x'], ['b', '[:x]']),
+			# An escaped '-' next to a POSIX class is literal.
+			('[a\\-[:digit:]]', ['a', '-', '5'], ['b', '\\']),
 		]
 
 		for factory, (raw_pattern, positives, negatives) in product(
