@@ -13,17 +13,163 @@ from pathspec._typing import (
 	AnyStr,  # Removed in 3.18.
 	assert_unreachable)
 
+_BRACKET_TOKEN_REGEX = re.compile((
+	# Range. A literal backslash is already escaped (``\\\\``).
+	r'(\\\\|[^\\])-(\\\\|[^\\])'
+	# POSIX class.
+	r'|\[:(\^?)([^\]]*):\]'
+), re.DOTALL)
+"""
+Matches tokens inside the body of a regex bracket expression:
+
+- A character range (groups 1 and 2).
+
+-	A POSIX bracket character class token such as ``[:alpha:]``. Group 3 captures
+	a leading caret (unsupported by git); group 4 captures the class name.
+"""
+
 _BYTES_ENCODING = 'latin1'
 """
 The encoding to use when parsing a byte string pattern.
 """
 
+_POSIX_CLASS_TO_REGEX: dict[str, str] = {
+	# Git handles POSIX bracket character classes as ASCII only. Python's `re` has
+	# Unicode-aware meta-characters (e.g., ``\w``, ``\d``, ``\s``).
+	'alnum': '0-9A-Za-z',
+	'alpha': 'A-Za-z',
+	'blank': '\\t ',
+	'cntrl': '\\x00-\\x1f\\x7f',
+	'digit': '0-9',
+	'graph': '\\x21-\\x2e\\x30-\\x7e',
+	'lower': 'a-z',
+	'print': '\\x20-\\x2e\\x30-\\x7e',
+	'punct': '!-.:-@\\[-`{-~',
+	'space': '\\t\\n\\r ',
+	'upper': 'A-Z',
+	'xdigit': '0-9A-Fa-f',
+}
+"""
+Maps each POSIX bracket character class name to ASCII regex ranges, excluding
+the path separator.
+"""
 
-_BRACKET_RANGE_REGEX = re.compile(r'(\\\\|[^\\])-(\\\\|[^\\])', re.DOTALL)
-"""
-Matches a character range inside the body of a regex bracket expression
-(groups 1 and 2). A literal backslash is already escaped (``\\\\``).
-"""
+
+def _find_bracket_end(pattern: str, start: int) -> tuple[int, bool]:
+	"""
+	Find the closing bracket of the expression at *start*.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	*start* (:class:`int`) is the index to start searching.
+
+	Returns a :class:`tuple` containing:
+
+	-	The index of the closing bracket (:class:`int`), or the end of *pattern* if
+		the expression is unclosed.
+
+	-	Whether a POSIX class is next to a '-' which is not the first or last member
+		of the expression (:class:`bool`), such as ``[[:digit:]-z]`` or
+		``[a-[:digit:]]``. Git accepts these, but they read like a range with a
+		POSIX class as an end point, which is invalid notation (like ``[\\d-z]`` in
+		Python's :mod:`re`).
+	"""
+	end = len(pattern)
+	index = start + 1
+	if index < end and pattern[index] in '!^':
+		index += 1
+
+	# The index of the first member of the expression.
+	first = index
+
+	# Whether the previous member can start a range. Like Git, the end of a range
+	# and a POSIX class cannot.
+	can_range = False
+
+	# Whether the next member is the end of a range. Like Git, it is always a
+	# single character, even '[', so "a-[:digit:]" is not a POSIX class.
+	in_range = False
+
+	# The index of the last literal '-' that is not the first member.
+	last_dash = -1
+
+	# Whether a POSIX class is next to a '-'.
+	class_dash = False
+
+	if index < end and pattern[index] == ']':
+		index += 1
+		can_range = True
+
+	# The index of the first ']' after the last "[:" seen. Cached so a run of "[:"
+	# that are not POSIX classes does not rescan the pattern each time. Git treats
+	# "[:" as a POSIX class only if the first ']' after it is preceded by ':'.
+	class_close = -1
+
+	while index < end and pattern[index] != ']':
+		char = pattern[index]
+		if (
+			char == '-' and can_range
+			and index + 1 < end and pattern[index + 1] != ']'
+		):
+			# Range. The next member is the end of the range.
+			index += 1
+			can_range = False
+			in_range = True
+			continue
+
+		if pattern.startswith('[:', index):
+			if class_close < index + 2:
+				class_close = pattern.find(']', index + 2)
+				if class_close == -1:
+					return end, class_dash
+
+			if class_close > index + 2 and pattern[class_close - 1] == ':':
+				# Looks like a POSIX class.
+				if in_range or last_dash == index - 1:
+					# A '-' before the POSIX class (e.g., "[a-[:digit:]]" or
+					# "[a-c-[:digit:]]").
+					class_dash = True
+
+				if not in_range:
+					# POSIX class.
+					index = class_close + 1
+					if (
+						index + 1 < end and pattern[index] == '-'
+						and pattern[index + 1] != ']'
+					):
+						# A '-' after the POSIX class that is not the last member (e.g.,
+						# "[[:digit:]-z]").
+						class_dash = True
+
+					can_range = False
+					continue
+
+		if char == '-' and index != first:
+			last_dash = index
+
+		index += 1
+		can_range = not in_range
+		in_range = False
+
+	return min(index, end), class_dash
+
+
+def _has_reversed_range(body: str) -> bool:
+	"""
+	Determine whether the body of a bracket expression contains a reversed range
+	(e.g., ``z-a``), which Python's :mod:`re` rejects.
+
+	*body* (:class:`str`) is the body of the bracket expression with literal
+	backslashes already escaped (``\\\\``).
+
+	Returns whether there is a reversed range (:class:`bool`).
+	"""
+	for match in _BRACKET_TOKEN_REGEX.finditer(body):
+		range_start, range_end = match.group(1, 2)
+		if range_start is not None and range_start[-1] > range_end[-1]:
+			return True
+
+	return False
 
 
 def _has_ending_escape(pattern: str) -> bool:
@@ -89,20 +235,37 @@ def _strip_trailing_ws(pattern: str) -> str:
 	return pattern[:last_ws]
 
 
-def _sub_bracket_range(match: re.Match[str]) -> str:
+def _sub_bracket_token(match: re.Match[str]) -> str:
 	"""
-	Translate a character range matched by :data:`_BRACKET_RANGE_REGEX`. A
-	bracket expression cannot match a directory separator, so a range that spans
-	it is split around it.
+	Translate a single token matched by :data:`_BRACKET_TOKEN_REGEX`. A token can
+	be a range (groups 1 and 2), or a POSIX bracket character class (groups 3 and
+	4).
 
 	*match* (:class:`re.Match`) is the match object.
 
 	Returns the replacement string (:class:`str`).
 	"""
-	range_start, range_end = match.groups()
-	if range_start[-1] < '/' < range_end[-1]:
-		return f'{range_start}-.0-{range_end}'
-	return match.group(0)
+	range_start, range_end, class_negated, class_name = match.groups()
+
+	# Character range. A bracket expression cannot match a path separator (slash).
+	if range_start is not None:
+		assert range_end is not None, match
+		range_start, range_end = range_start[-1], range_end[-1]
+		if range_start < '/' < range_end:
+			# Split range around slash.
+			return re.escape(range_start) + '-.0-' + re.escape(range_end)
+		else:
+			return re.escape(range_start) + '-' + re.escape(range_end)
+
+	# POSIX bracket character class.
+	class_regex = _POSIX_CLASS_TO_REGEX.get(class_name)
+	if class_regex is not None and not class_negated:
+		return class_regex
+
+	raise _PosixClassError((
+		f"Invalid character class={match.group(0)!r} found in pattern="
+		f"{match.string!r}."
+	))  # _PosixClassError
 
 
 _STAR_3P = re.compile(r'\*\*\*+')
@@ -176,6 +339,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 	def _translate_segment_glob(
 		pattern: str,
 		range_error: Literal['literal', 'raise'],
+		git: bool = False,
 	) -> str:
 		"""
 		Translates the glob pattern to a regular expression. This is used in the
@@ -191,6 +355,12 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 		-	:data:`"raise"`: Invalid notation will cause a :class:`_RangeError` to be
 			raised.
+
+		*git* (:class:`bool`) is whether to accept a POSIX class next to a '-'
+		(e.g., ``[[:digit:]-z]``) the way Git does. If :data:`False`, raise a
+		:class:`_RangeError`.
+
+		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
 
 		Returns the regular expression (:class:`str`).
 		"""
@@ -235,20 +405,25 @@ class _GitIgnoreBasePattern(RegexPattern):
 				# - "[][!]" matches ']', '[' and '!'.
 				# - "[]-]" matches ']' and '-'.
 				# - "[!]a-]" matches any character except ']', 'a' and '-'.
-				j = i
+				bracket_start = i - 1
+				j, class_dash = _find_bracket_end(pattern, bracket_start)
 
-				# Pass bracket expression negation.
-				if j < end and (pattern[j] == '!' or pattern[j] == '^'):
-					j += 1
+				# EDGE CASE: On 1.x, a reversed range (e.g., "[z-a]") keeps raising
+				# `re.error` when the regex is compiled, even with an invalid POSIX
+				# class in the same expression.
+				keep_re_error = (
+					not git and j < end
+					and _has_reversed_range(pattern[i:j].replace('\\', '\\\\'))
+				)
 
-				# Pass first closing bracket if it is at the beginning of the
-				# expression.
-				if j < end and pattern[j] == ']':
-					j += 1
-
-				# Find closing bracket. Stop once we reach the end or find it.
-				while j < end and pattern[j] != ']':
-					j += 1
+				if j < end and class_dash and not keep_re_error and not git:
+					# EDGE CASE: Git accepts a POSIX class next to a '-' (e.g.,
+					# "[[:digit:]-z]"), but it reads like a range with a POSIX class as an
+					# end point, which is invalid.
+					raise _RangeError((
+						f"Invalid range notation={pattern[bracket_start:j + 1]!r} found in "
+						f"pattern={pattern!r}."
+					))
 
 				if j < end:
 					# Found end of bracket expression. Increment j to be one past the
@@ -278,9 +453,27 @@ class _GitIgnoreBasePattern(RegexPattern):
 					# as literal slashes by regex as defined by POSIX. A bracket expression
 					# cannot match a directory separator, so remove it from any range that
 					# spans it.
-					body = _BRACKET_RANGE_REGEX.sub(
-						_sub_bracket_range, pattern[i:j - 1].replace('\\', '\\\\'),
-					)
+					#
+					# Translate POSIX character classes (e.g. "[:alpha:]") into their
+					# ASCII regex equivalents. Git supports these, but Python's `re` does
+					# not, so passing them through verbatim builds a broken regex that
+					# silently mismatches (and warns about a nested set).
+					raw_body = pattern[i:j - 1].replace('\\', '\\\\')
+					try:
+						body = _BRACKET_TOKEN_REGEX.sub(_sub_bracket_token, raw_body)
+					except _PosixClassError:
+						if not keep_re_error:
+							raise
+
+						# Leave the invalid POSIX class as literal characters so compiling
+						# the regex raises `re.error` for the reversed range.
+						body = _BRACKET_TOKEN_REGEX.sub(
+							lambda match: (
+								re.escape(match.group(0)) if match.group(4) is not None
+								else _sub_bracket_token(match)
+							),
+							raw_body,
+						)
 
 					if expr == '[^':
 						# Negated expressions must also exclude the directory separator.
@@ -328,6 +521,14 @@ class GitIgnorePatternError(ValueError):
 	"""
 	The :class:`GitIgnorePatternError` class indicates an invalid gitignore
 	pattern.
+	"""
+	pass
+
+
+class _PosixClassError(GitIgnorePatternError):
+	"""
+	Raised internally when a bracket expression contains an unknown or negated
+	POSIX character class name. Git treats such a pattern as malformed.
 	"""
 	pass
 

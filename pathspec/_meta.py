@@ -86,6 +86,7 @@ __credits__ = [
 	"Mrunmayee Daware <https://github.com/Mrun25>",
 	"anticipate218 <https://github.com/anticipate218>",
 	"jju1s <https://github.com/cig13zs>",
+	"Mohamed Brahim <https://github.com/wissaaamm>",
 	"m815 <https://github.com/marco8154>",
 ]
 __license__ = "MPL 2.0"

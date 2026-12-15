@@ -3,6 +3,7 @@ This script tests :class:`._GitIgnoreBasePattern`, as well as shared behavior of
 :class:`.GitIgnoreBasicPattern` and :class:`.GitIgnoreSpecPattern`.
 """
 
+import re
 import unittest
 from itertools import (
 	product)
@@ -11,6 +12,7 @@ from pathspec import (
 	GitIgnoreSpec,
 	PathSpec)
 from pathspec.patterns.gitignore.base import (
+	GitIgnorePatternError,
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
 	_strip_trailing_ws)
@@ -57,6 +59,23 @@ TRAILING_WS_ESCAPE_CASES: list[tuple[str, str]] = [
 """
 Escaped trailing whitespace test cases: the line, and the filename it matches.
 Confirmed with git check-ignore (v2.43.0).
+"""
+
+BRACKET_INVALID_CASES: list[str] = [
+	'[[:al:pha:]]',
+]
+"""
+Bracket invalid test cases.
+"""
+
+BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
+	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
+	('[[:]draft].md', ['[draft].md', ':draft].md'], ['draft.md', 'xdraft].md']),
+	('[[:x].md', ['[.md', ':.md', 'x.md'], ['a.md', '[[:x].md']),
+	('[![]draft].md', ['adraft].md'], ['[draft].md', 'draft.md']),
+]
+"""
+Bracket literal test cases.
 """
 
 BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
@@ -173,6 +192,133 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 					_strip_trailing_ws(f'foo{BS}{wc}{ending}'),
 					f'foo{BS}' if is_line_end else f'foo{BS}{wc}',
 				)
+
+
+class BracketLiteralTest(unittest.TestCase):
+	"""
+	Tests literal characters in gitignore bracket expressions.
+	"""
+
+	def test_1_literals(self):
+		for factory, (line, matches, misses) in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern), BRACKET_LITERAL_CASES,
+		):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+
+				for paths, expected in [(matches, True), (misses, False)]:
+					for path in paths:
+						self.assertEqual(
+							bool(pattern.match_file(path)),
+							expected, path,
+						)
+
+	def test_2_invalid(self):
+		"""
+		Test an invalid POSIX class. The spec pattern discards it like Git. The basic
+		pattern raises an error (like ``errors='legacy'`` on 2.x).
+		"""
+		for line in BRACKET_INVALID_CASES:
+			with self.subTest(p=line):
+				pattern = GitIgnoreSpecPattern(line)
+				self.assertIsNone(pattern.regex)
+
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreBasicPattern(line)
+
+
+class BracketRangeTest(unittest.TestCase):
+	"""
+	Tests ranges in gitignore bracket expressions.
+	"""
+
+	def test_1_reverse_3_re_error(self):
+		"""
+		Test that the basic pattern keeps raising :exc:`re.error` for a reversed
+		range on 1.x, even next to a POSIX class.
+		"""
+		for raw_pattern in [
+			'[z-a]',
+			'[z-5[:foo:]]',
+			'[[:foo:]z-a]',
+			'[x-[:alpha:]]',
+			'[]-[:digit:]]',
+			'[z-[:^alpha:]]',
+			'[z-[:bogus:]]',
+		]:
+			with self.subTest(p=raw_pattern):
+				with self.assertRaises(re.error):
+					GitIgnoreBasicPattern(raw_pattern)
+
+	def test_2_parse_1_valid(self):
+		"""
+		Test how valid ranges are parsed, including where they end and whether a
+		'-' is literal.
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			# A '-' at the start or end of the expression is literal.
+			('[-a]', ['a', '-'], ['b']),
+			('[a-]', ['a', '-'], ['b']),
+			# A '-' after a range is literal.
+			('[a-c-e]', ['b', '-', 'e'], ['d']),
+			# A '-' at the start or end is literal next to a POSIX class.
+			('[[:digit:]-]', ['5', '-'], ['a']),
+			('[-[:digit:]]', ['5', '-'], ['a']),
+			# POSIX classes can be next to each other.
+			('[[:alpha:][:digit:]]', ['a', 'Z', '5'], ['-', '[']),
+			# A leading ']' can start a range.
+			('[]-a]', [']', '^', 'a'], ['b']),
+			# A range can end with '[' if it does not look like a POSIX class.
+			('[#-[:x]', ['#', 'A', ':', 'x'], ['b', '[:x]']),
+		]
+
+		for factory, (raw_pattern, positives, negatives) in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern), cases,
+		):
+			with self.subTest(f=factory.__name__, p=raw_pattern):
+				pattern = factory(raw_pattern)
+				for path in positives:
+					self.assertTrue(pattern.match_file(path), path)
+
+				for path in negatives:
+					self.assertFalse(pattern.match_file(path), path)
+
+	def test_2_parse_2_invalid(self):
+		"""
+		Test a POSIX class on either side of a range '-', which is invalid notation
+		(like ``[\\d-z]`` in Python's :mod:`re`). The spec pattern matches the way
+		Git does. The basic pattern raises an error (like ``errors='legacy'`` on
+		2.x).
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			# A POSIX class after a '-'. Git treats the '[' as the end of the range,
+			# followed by literal characters.
+			('[#-[:alpha:]', ['#', ':', 'A', 'l'], ['b', '[:alpha:]']),
+			('[#-[:alpha:]-z]', ['A-z]', 'l-z]'], ['A', 'b', ']']),
+			('[.-[:bogus:]]', ['A]', 'b]', '.]'], ['[.-[:bogus:]]', 'z]', 'A']),
+			# A POSIX class before a '-'. Git treats the '-' as a literal.
+			('[[:digit:]-z]', ['5', '-', 'z'], ['b']),
+			('[[:digit:]--]', ['0', '-'], ['a', '+']),
+			('[[:alpha:]-#]', ['a', '-', '#'], ['5', '$']),
+			# A POSIX class on both sides of a '-'.
+			('[[:alpha:]-[:digit:]]', ['a', '5', '-'], ['[', '+']),
+			# A POSIX class after a literal '-'.
+			('[a-c-[:digit:]]', ['a', 'c', '-', '5'], ['d', ':']),
+			# A range ending with '-' before a POSIX class.
+			('[#--[:digit:]]', ['#', '$', '-', '5'], ['.', 'a']),
+		]
+
+		for raw_pattern, positives, negatives in cases:
+			with self.subTest(p=raw_pattern):
+				pattern = GitIgnoreSpecPattern(raw_pattern)
+				for path in positives:
+					self.assertTrue(pattern.match_file(path), path)
+
+				for path in negatives:
+					self.assertFalse(pattern.match_file(path), path)
+
+				with self.assertRaises(GitIgnorePatternError):
+					GitIgnoreBasicPattern(raw_pattern)
 
 
 class BracketSeparatorTest(unittest.TestCase):

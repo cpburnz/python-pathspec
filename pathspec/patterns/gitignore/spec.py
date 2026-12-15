@@ -21,6 +21,7 @@ from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
+	_PosixClassError,
 	_RangeError,
 	_collapse_star_runs,
 	_has_ending_escape,
@@ -262,6 +263,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			except _RangeError:
 				# EDGE CASE: Git discards patterns with invalid range notation.
 				return (None, None)
+			except _PosixClassError:
+				# EDGE CASE: Git discards patterns with an invalid POSIX class.
+				return (None, None)
 			except ValueError as e:
 				raise GitIgnorePatternError((
 					f"Invalid git pattern: {original_pattern!r}"
@@ -356,7 +360,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				else:
 					# Match segment glob pattern.
 					# - EDGE CASE: Git discards patterns with invalid range notation.
-					out_parts.append(cls._translate_segment_glob(seg, 'raise'))
+					out_parts.append(cls._translate_segment_glob(seg, 'raise', git=True))
 
 				if i == end:
 					# A pattern ending without a slash ('/') will match a file or a

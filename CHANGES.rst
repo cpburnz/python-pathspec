@@ -9,6 +9,7 @@ API changes:
 
 - Deprecated: `pathspec.util.RecursionError` is now an alias for `pathspec.util.RecursivePathError`. Python has had a built-in named `RecursionError` since 3.5. The alias will be removed from `from pathspec import *` and `from pathspec.util import *` in 2.0.
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
+- A POSIX class next to a '-' in a gitignore bracket expression (e.g., `[[:digit:]-z]` or `[#-[:digit:]]`) is now invalid notation, like `[\d-z]` in Python's `re`. `GitIgnoreBasicPattern` raises `GitIgnorePatternError` for it and for an invalid POSIX class (e.g., `[[:bogus:]]`). `GitIgnoreSpecPattern` handles both the same way as Git.
 - Removed: `RegexPattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 - The re2 and hyperscan backends now raise `ValueError` instead of `TypeError` for a pattern they cannot match (e.g., one that is not a `RegexPattern`). With the default "best" backend, such patterns use the simple backend instead.
 
@@ -16,6 +17,7 @@ Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
 - The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
+- `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
 - `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #142`_: Fix trailing-space trimming after escaped backslashes.
@@ -40,6 +42,7 @@ Bug fixes:
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
+.. _`Pull #128`: https://github.com/cpburnz/python-pathspec/pull/128
 .. _`Pull #135`: https://github.com/cpburnz/python-pathspec/pull/135
 .. _`Pull #139`: https://github.com/cpburnz/python-pathspec/pull/139
 .. _`Pull #142`: https://github.com/cpburnz/python-pathspec/pull/142
