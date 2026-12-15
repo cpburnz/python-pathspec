@@ -72,7 +72,19 @@ BRACKET_LITERAL_CASES: list[tuple[str, list[str], list[str]]] = [
 	('[[]draft].md', ['[draft].md'], ['draft.md', 'adraft].md']),
 	('[[:]draft].md', ['[draft].md', ':draft].md'], ['draft.md', 'xdraft].md']),
 	('[[:x].md', ['[.md', ':.md', 'x.md'], ['a.md', '[[:x].md']),
+	('[a&&b].pdf', ['a.pdf', '&.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
+	('[a||b].pdf', ['a.pdf', '|.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
+	('[a~~b].pdf', ['a.pdf', '~.pdf', 'b.pdf'], ['c.pdf', 'ab.pdf']),
 	('[![]draft].md', ['adraft].md'], ['[draft].md', 'draft.md']),
+	('[!a&&b].pdf', ['c.pdf'], ['a.pdf', '&.pdf', 'b.pdf']),
+	('[^a||b].pdf', ['c.pdf'], ['a.pdf', '|.pdf', 'b.pdf']),
+	('[!a~~b].pdf', ['c.pdf'], ['a.pdf', '~.pdf', 'b.pdf']),
+	('[[:digit:]&&a-c].pdf', ['0.pdf', '&.pdf', 'b.pdf'], ['d.pdf', 'x.pdf']),
+	(r'[\[\&\|\~].pdf', ['[.pdf', '&.pdf', '|.pdf', '~.pdf'], ['a.pdf']),
+	('[--0].pdf', ['-.pdf', '..pdf', '0.pdf'], ['1.pdf', '/.pdf']),
+	('[a-c--].pdf', ['a.pdf', 'c.pdf', '-.pdf'], ['d.pdf', '+.pdf']),
+	('[!a-c--].pdf', ['d.pdf', '+.pdf'], ['a.pdf', 'c.pdf', '-.pdf']),
+	('[a-c--e].pdf', ['a.pdf', '-.pdf', '..pdf', 'e.pdf'], ['f.pdf', '+.pdf']),
 ]
 """
 Bracket literal test cases.

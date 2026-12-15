@@ -77,6 +77,7 @@ __credits__ = [
 	"Luochenchen <https://github.com/harbinresearcher>",
 	"Muneeb Sheikh <https://github.com/muneikh>",
 	"Jared Ji <https://github.com/xingzhao-ji>",
+	"Jacky Hsu <https://github.com/JackyHsu-X>",
 	"Manoj <https://github.com/manoj-1407>",
 	"KennySimpson <https://github.com/KennyMcSimpson>",
 	"AlexXuz <https://github.com/AlexXuz>",

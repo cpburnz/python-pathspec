@@ -268,6 +268,7 @@ Bug fixes:
 - `Pull #160`_: Handle entry inspection errors when walking files.
 - `Issue #161`_ / `Pull #162`_: Preserve custom patterns during automatic backend selection.
 - `Pull #163`_: Keep gitignore bracket expressions within path segments.
+- `Pull #166`_: Escape literal regex set operators in gitignore bracket expressions so valid patterns compile when FutureWarning is treated as an error.
 - `Pull #167`_: A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
 - `Pull #170`_: Match escaped path separators inside gitignore patterns (e.g., `a\/b`) instead of raising `GitIgnorePatternError`.
 - `Pull #173`_: Strip repeated './' prefixes before matching paths.
@@ -295,6 +296,7 @@ Bug fixes:
 .. _`Issue #161`: https://github.com/cpburnz/python-pathspec/issues/161
 .. _`Pull #162`: https://github.com/cpburnz/python-pathspec/pull/162
 .. _`Pull #163`: https://github.com/cpburnz/python-pathspec/pull/163
+.. _`Pull #166`: https://github.com/cpburnz/python-pathspec/pull/166
 .. _`Pull #167`: https://github.com/cpburnz/python-pathspec/pull/167
 .. _`Pull #170`: https://github.com/cpburnz/python-pathspec/pull/170
 .. _`Pull #173`: https://github.com/cpburnz/python-pathspec/pull/173
