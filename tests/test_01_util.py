@@ -135,6 +135,45 @@ class DetailedMatchFilesTest(TestCase):
 		self.addCleanup(catcher.__exit__, None, None, None)
 		warnings.simplefilter('ignore', DeprecationWarning)
 
+	def test_duplicate_files(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', 'report.*']))
+		files = ['other.txt', 'report.txt', 'other.txt', 'skip.log', 'report.txt']
+		for file_type in (list, tuple, iter):
+			for all_matches in (None, False, True):
+				with self.subTest(file_type=file_type, all_matches=all_matches):
+					results = detailed_match_files(iter(patterns), file_type(files), all_matches)
+					self.assertEqual(list(results), ['other.txt', 'report.txt'])
+					self.assertEqual(results['other.txt'].patterns, patterns[:1])
+					expected = patterns if all_matches else patterns[-1:]
+					self.assertEqual(results['report.txt'].patterns, expected)
+
+	def test_duplicate_files_preserve_repeated_patterns(self):
+		first = GitIgnoreBasicPattern('*.txt')
+		second = GitIgnoreBasicPattern('*.txt')
+		patterns = [first, second, first]
+		for file_type in (list, tuple, iter):
+			for all_matches in (None, False, True):
+				with self.subTest(file_type=file_type, all_matches=all_matches):
+					results = detailed_match_files(iter(patterns), file_type(['report.txt'] * 2), all_matches)
+					expected = patterns if all_matches else patterns[-1:]
+					actual = results['report.txt'].patterns
+					self.assertEqual(len(actual), len(expected))
+					for actual_pattern, expected_pattern in zip(actual, expected):
+						self.assertIs(actual_pattern, expected_pattern)
+
+	def test_duplicate_files_after_exclusion(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!report.txt', 'report.*', '*.txt']))
+		files = ['report.txt', 'other.txt', 'report.txt', 'other.txt']
+		for file_type in (list, tuple, iter):
+			for all_matches in (None, False, True):
+				with self.subTest(file_type=file_type, all_matches=all_matches):
+					results = detailed_match_files(iter(patterns), file_type(files), all_matches)
+					self.assertEqual(list(results), ['other.txt', 'report.txt'])
+					report_expected = patterns[2:] if all_matches else patterns[-1:]
+					other_expected = [patterns[0], patterns[-1]] if all_matches else patterns[-1:]
+					self.assertEqual(results['report.txt'].patterns, report_expected)
+					self.assertEqual(results['other.txt'].patterns, other_expected)
+
 	def test_negation_without_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!*.log']))
 		for all_matches in (False, True):

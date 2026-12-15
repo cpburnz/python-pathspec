@@ -150,6 +150,8 @@ def detailed_match_files(
 
 	*files* (:class:`~collections.abc.Iterable` of :class:`str`) contains the
 	normalized file paths to be matched against *patterns*.
+	Repeated paths are matched only once. Repeated patterns in *patterns*
+	are still recorded separately when *all_matches* is :data:`True`.
 
 	*all_matches* (:class:`bool` or :data:`None`) is whether to return all matches
 	patterns (:data:`True`), or only the last matched pattern (:data:`False`).
@@ -158,7 +160,7 @@ def detailed_match_files(
 	Returns the matched files (:class:`dict`) which maps each matched file
 	(:class:`str`) to the patterns that matched in order (:class:`.MatchDetail`).
 	"""
-	all_files = files if isinstance(files, Collection) else list(files)
+	all_files = dict.fromkeys(files)
 	return_files: dict[str, MatchDetail] = {}
 	for pattern in patterns:
 		if pattern.include is not None:
