@@ -294,7 +294,7 @@ def _strip_trailing_ws(pattern: str) -> str:
 	return pattern[:last_ws]
 
 
-def _sub_bracket_token(match: re.Match[str]) -> str:
+def _sub_bracket_token(match: re.Match[str], git: bool = False) -> str:
 	"""
 	Translate a single token matched by :data:`_BRACKET_TOKEN_REGEX`. A token can
 	be a range (groups 1 and 2), a backslash escaped character (group 3), a
@@ -302,6 +302,9 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	operator character (group 6).
 
 	*match* (:class:`re.Match`) is the match object.
+
+	*git* (:class:`bool`) is whether to translate a reversed range (e.g., ``z-a``)
+	the way Git does. If :data:`False`, treat it as an invalid regex range.
 
 	Returns the replacement string (:class:`str`).
 	"""
@@ -311,6 +314,15 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	if range_start is not None:
 		assert range_end is not None, match
 		range_start, range_end = range_start[-1], range_end[-1]
+		if git and range_start > range_end:
+			# EDGE CASE: Git treats a reversed range (e.g., "z-a") as only matching
+			# the start character (e.g., "z").
+			if range_start == '/':
+				# EDGE CASE: Git never matches a reversed range starting with a slash.
+				return ''
+			else:
+				return re.escape(range_start)
+
 		if range_start == '/' and range_end == '/':
 			return ''
 		elif range_start == '/':
@@ -535,7 +547,9 @@ class _GitIgnoreBasePattern(RegexPattern):
 					# silently mismatches (and warns about a nested set).
 					raw_body = pattern[i:j - 1]
 					try:
-						body = _BRACKET_TOKEN_REGEX.sub(_sub_bracket_token, raw_body)
+						body = _BRACKET_TOKEN_REGEX.sub(
+							lambda match: _sub_bracket_token(match, git=git), raw_body,
+						)
 					except _PosixClassError:
 						if not keep_re_error:
 							raise

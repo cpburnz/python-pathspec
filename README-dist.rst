@@ -279,6 +279,7 @@ Bug fixes:
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
+- `Issue #192`_ / `Pull #193`_: `GitIgnoreSpecPattern` handles a reversed range in a bracket expression (e.g., `[z-a]`) the same way as Git, matching only its start character, instead of raising `re.error`. `GitIgnoreBasicPattern` still raises `re.error` for it.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 
 
@@ -308,6 +309,8 @@ Bug fixes:
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
 .. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 .. _`Pull #188`: https://github.com/cpburnz/python-pathspec/pull/188
+.. _`Issue #192`: https://github.com/cpburnz/python-pathspec/issues/192
+.. _`Pull #193`: https://github.com/cpburnz/python-pathspec/pull/193
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 
 

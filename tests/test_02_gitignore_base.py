@@ -266,6 +266,42 @@ class BracketRangeTest(unittest.TestCase):
 	Tests ranges in gitignore bracket expressions.
 	"""
 
+	def test_1_reverse_1_match(self):
+		"""
+		Test reversed ranges. The spec pattern matches only the start character,
+		the same as Git.
+		"""
+		cases: list[tuple[str, list[str], list[str]]] = [
+			('[z-a]', ['z'], ['a', 'b', 'y']),
+			('a[z-a]', ['az'], ['aa', 'ab', 'z']),
+			('[az-a]', ['a', 'z'], ['b', 'y']),
+			('[!z-a]', ['a', 'b'], ['z']),
+			('[z-\\a]', ['z'], ['a', '\\']),
+			('[z-/]', ['z'], ['a', '.']),
+			('[a-[:alpha:]]', ['a]', ':]', 'l]'], ['a', 'b]', '[]']),
+		]
+
+		for raw_pattern, positives, negatives in cases:
+			with self.subTest(p=raw_pattern):
+				pattern = GitIgnoreSpecPattern(raw_pattern)
+				for path in positives:
+					self.assertTrue(pattern.match_file(path), path)
+
+				for path in negatives:
+					self.assertFalse(pattern.match_file(path), path)
+
+	def test_1_reverse_2_no_match(self):
+		"""
+		Test reversed ranges that never match. The spec pattern discards them, the
+		same as Git.
+		"""
+		for raw_pattern in [
+			'[/-.]',
+		]:
+			with self.subTest(p=raw_pattern):
+				pattern = GitIgnoreSpecPattern(raw_pattern)
+				self.assertIsNone(pattern.regex)
+
 	def test_1_reverse_3_re_error(self):
 		"""
 		Test that the basic pattern keeps raising :exc:`re.error` for a reversed
@@ -273,6 +309,13 @@ class BracketRangeTest(unittest.TestCase):
 		"""
 		for raw_pattern in [
 			'[z-a]',
+			'a[z-a]',
+			'[az-a]',
+			'[!z-a]',
+			'[z-\\a]',
+			'[z-/]',
+			'[a-[:alpha:]]',
+			'[/-.]',
 			'[z-5[:foo:]]',
 			'[[:foo:]z-a]',
 			'[x-[:alpha:]]',
