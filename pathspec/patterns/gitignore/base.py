@@ -197,6 +197,51 @@ def _has_ending_escape(pattern: str) -> bool:
 	return (len(pattern) - len(pattern.rstrip('\\'))) % 2 == 1
 
 
+def _split_pattern(pattern: str) -> list[str]:
+	"""
+	Split the pattern by path separator (i.e., ``/``). A slash appearing in a
+	bracket expression will not be split on.
+
+	*pattern* (:class:`str`) is the whole pattern.
+
+	Returns the segments (:class:`list` of :class:`str`).
+	"""
+	# TODO: This may be a good location to consume backslash escapes, or at least
+	# escaped slashes.
+
+	if '[' not in pattern or '/' not in pattern:
+		return pattern.split('/')
+
+	segments: list[str] = []
+	start = i = 0
+	while i < len(pattern):
+		if pattern[i] == '\\' and i + 1 < len(pattern) and pattern[i + 1] != '/':
+			i += 2
+			continue
+
+		if pattern[i] == '[':
+			j, _class_dash = _find_bracket_end(pattern, i)
+			if j < len(pattern):
+				i = j + 1
+				continue
+
+		if pattern[i] == '/':
+			segments.append(pattern[start:i])
+			start = i + 1
+
+		i += 1
+
+	segments.append(pattern[start:])
+
+	# Git's raw slash check anchors even slashes inside bracket expressions.
+	if '/' in segments[0] and (
+		len(segments) == 1 or (len(segments) == 2 and not segments[-1])
+	):
+		segments.insert(0, '')
+
+	return segments
+
+
 def _strip_ending_escape(pattern: str) -> str:
 	"""
 	Strips the last unpaired backslash from a segment if there is one.
@@ -266,6 +311,13 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	if range_start is not None:
 		assert range_end is not None, match
 		range_start, range_end = range_start[-1], range_end[-1]
+		if range_start == '/' and range_end == '/':
+			return ''
+		elif range_start == '/':
+			range_start = '0'
+		elif range_end == '/':
+			range_end = '.'
+
 		if range_start < '/' < range_end:
 			# Split range around slash.
 			return re.escape(range_start) + '-.0-' + re.escape(range_end)
@@ -505,6 +557,16 @@ class _GitIgnoreBasePattern(RegexPattern):
 							body = '\\' + body
 						expr += '/'
 
+					else:
+						# A non-negated expression cannot match the path separator either, so
+						# remove any literal slash.
+						body = body.replace('/', '')
+						if body.startswith('^'):
+							body = '\\' + body
+
+						if not body:
+							raise _NeverMatchError()
+
 					expr += body + ']'
 
 					# Add regex bracket expression to regex result.
@@ -546,6 +608,13 @@ class GitIgnorePatternError(ValueError):
 	pattern.
 	"""
 	pass
+
+
+class _NeverMatchError(GitIgnorePatternError):
+	"""
+	Raised internally when a bracket expression contains only the path separator
+	(slash).
+	"""
 
 
 class _PosixClassError(GitIgnorePatternError):

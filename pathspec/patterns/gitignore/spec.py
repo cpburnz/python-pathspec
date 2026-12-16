@@ -21,10 +21,12 @@ from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
+	_NeverMatchError,
 	_PosixClassError,
 	_RangeError,
 	_collapse_star_runs,
 	_has_ending_escape,
+	_split_pattern,
 	_strip_ending_escape,
 	_strip_trailing_ws)
 
@@ -225,7 +227,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			return (None, None)
 
 		# Split pattern into segments.
-		orig_segs = pattern_str.split('/')
+		orig_segs = _split_pattern(pattern_str)
 
 		# Collapse multi-asterisk segments down to two (e.g., ``***`` to ``**``).
 		orig_segs = _collapse_star_runs(orig_segs)
@@ -260,6 +262,10 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			# Build regular expression from pattern.
 			try:
 				regex_parts = cls.__translate_segments(is_dir_pattern, pattern_segs)
+			except _NeverMatchError:
+				# EDGE CASE: A bracket containing only slashes cannot match a path
+				# component.
+				return (None, None)
 			except _RangeError:
 				# EDGE CASE: Git discards patterns with invalid range notation.
 				return (None, None)

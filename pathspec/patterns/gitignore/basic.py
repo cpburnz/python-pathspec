@@ -19,7 +19,9 @@ from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
 	_GitIgnoreBasePattern,
+	_NeverMatchError,
 	_collapse_star_runs,
+	_split_pattern,
 	_strip_ending_escape,
 	_strip_trailing_ws)
 
@@ -187,7 +189,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			return (None, None)
 
 		# Split pattern into segments.
-		orig_segs = pattern_str.split('/')
+		orig_segs = _split_pattern(pattern_str)
 
 		# Collapse multi-asterisk segments down to two here for consistency with the
 		# spec pattern.
@@ -223,6 +225,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			# Build regular expression from pattern.
 			try:
 				regex_parts = cls.__translate_segments(pattern_segs)
+			except _NeverMatchError:
+				# EDGE CASE: A bracket containing only slashes cannot match a path
+				# component.
+				return (None, None)
 			except ValueError as e:
 				raise GitIgnorePatternError((
 					f"Invalid git pattern: {original_pattern!r}"

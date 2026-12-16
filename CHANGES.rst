@@ -38,6 +38,7 @@ Bug fixes:
 - `Pull #174`_: Tree walks now honor `on_error` for errors reading an open directory scan, preserving yielded entries and continuing with sibling directories.
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Issue #176`_: Normalize redundant interior separators and current-directory components in matching paths, preserving original paths in matching results.
+- `Issue #177`_: Preserve slashes inside gitignore bracket expressions while excluding path separators from their matches.
 - `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
 - `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
 - `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
@@ -66,6 +67,7 @@ Bug fixes:
 .. _`Pull #174`: https://github.com/cpburnz/python-pathspec/pull/174
 .. _`Pull #175`: https://github.com/cpburnz/python-pathspec/pull/175
 .. _`Issue #176`: https://github.com/cpburnz/python-pathspec/issues/176
+.. _`Issue #177`: https://github.com/cpburnz/python-pathspec/issues/177
 .. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
 .. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
 .. _`Pull #188`: https://github.com/cpburnz/python-pathspec/pull/188

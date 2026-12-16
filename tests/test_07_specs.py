@@ -106,6 +106,7 @@ class BracketExprTest(SpecsMixin, TestCase):
 		for line in [
 			'a[!x]b',
 			'a[.-0]b',
+			'a[[:punct:]]b',
 		]:
 			for sub_test in self.specs_from_lines([
 				line,
@@ -123,6 +124,7 @@ class BracketExprTest(SpecsMixin, TestCase):
 		for line in [
 			'!a[!x]b',
 			'!a[.-0]b',
+			'!a[[:punct:]]b',
 		]:
 			for sub_test in self.specs_from_lines([
 				'*',

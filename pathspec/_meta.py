@@ -84,6 +84,7 @@ __credits__ = [
 	"Luxe7 <https://github.com/Luxe7>",
 	"mayankdhingra02 <https://github.com/mayankdhingra02>",
 	"Ammann Labs <https://github.com/agammann>",
+	"Parijat Biswas <https://github.com/parijat1222q>",
 	"Shuyun Yang <https://github.com/liuyinchu>",
 	"Mrunmayee Daware <https://github.com/Mrun25>",
 	"anticipate218 <https://github.com/anticipate218>",

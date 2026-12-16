@@ -91,6 +91,23 @@ Bracket literal test cases.
 """
 
 BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
+	('[a/b].txt', ['a.txt', 'b.txt'], ['c.txt', 'dir/a.txt', 'a/b.txt']),
+	('[[:x/].txt', ['[.txt', ':.txt', 'x.txt'], ['dir/x.txt', 'a.txt']),
+	('[a/b].txt/', ['a.txt/', 'a.txt/file'], ['a.txt', 'dir/a.txt/file']),
+	('dir/[a/b].txt', ['dir/a.txt', 'dir/b.txt'], ['a.txt', 'deep/dir/a.txt']),
+	('/[a/b].txt', ['a.txt', 'b.txt'], ['dir/a.txt', 'a/b.txt']),
+	('x[/0]y', ['x0y'], ['x/y', 'dir/x0y']),
+	('x[.-/]y', ['x.y'], ['x/y', 'x0y']),
+	('x[/-0]y', ['x0y'], ['x/y', 'x.y']),
+	('x[!/]y', ['xay', 'x0y'], ['x/y', 'dir/xay']),
+	('x[^/]y', ['xay', 'x0y'], ['x/y', 'dir/xay']),
+	('x[/]y', [], ['x/y', 'xay']),
+	('x[/^a]y', ['x^y', 'xay'], ['xby', 'x/y', 'dir/xay']),
+	(r'\[a/b].txt', ['[a/b].txt'], ['a.txt', 'b.txt']),
+	(r'\\[a/b].txt', [r'\a.txt', r'\b.txt'], ['a.txt', r'dir/\a.txt']),
+	(r'[a\/].txt', ['a.txt'], ['dir/a.txt', 'a/.txt']),
+	('[[:alpha:]/].txt', ['a.txt', 'b.txt'], ['0.txt', 'dir/a.txt']),
+	('[]a/].txt', ['].txt', 'a.txt'], ['b.txt', 'dir/a.txt']),
 	('a[!x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[^x]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[!]-]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
@@ -98,6 +115,10 @@ BRACKET_SEP_CASES: list[tuple[str, list[str], list[str]]] = [
 	('a[.-0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	(r'a[\.-\0]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 	('a[!0-9]b', ['a.b', 'axb', 'dir/a.b', 'dir/axb'], ['a/b', 'dir/a/b']),
+	('a[[:punct:]]b', ['a.b', 'a!b', 'dir/a.b', 'dir/a!b'], ['a/b', 'dir/a/b']),
+	('a[[:graph:]]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
+	('a[[:print:]]b', ['a.b', 'a b', 'dir/a.b', 'dir/a b'], ['a/b', 'dir/a/b']),
+	('a[[:digit:].]b', ['a.b', 'a0b', 'dir/a.b', 'dir/a0b'], ['a/b', 'dir/a/b']),
 ]
 """
 Bracket separator test cases.
@@ -357,6 +378,31 @@ class BracketSeparatorTest(unittest.TestCase):
 						path in included,
 						path,
 					)
+
+	def test_2_negated_rule(self):
+		for backend in ('simple', 're2', 'hyperscan'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				spec = GitIgnoreSpec.from_lines(['*.txt', '![a/b].txt'], backend=backend)
+				self.assertFalse(spec.match_file('a.txt'))
+				self.assertFalse(spec.match_file('b.txt'))
+				self.assertTrue(spec.match_file('c.txt'))
+				self.assertTrue(spec.match_file('dir/a.txt'))
+
+	def test_2_noop(self):
+		"""
+		Test that a bracket expression containing only slashes is a null pattern,
+		matching Git.
+		"""
+		for factory, line in product((GitIgnoreBasicPattern, GitIgnoreSpecPattern), [
+			'[/]',
+			'x[/-/]y',
+			'![/]',
+			'dir[/]/',
+		]):
+			with self.subTest(f=factory.__name__, p=line):
+				pattern = factory(line)
+				self.assertIsNone(pattern.regex)
 
 	def test_3_backends(self):
 		for backend in ('simple', 're2', 'hyperscan'):
