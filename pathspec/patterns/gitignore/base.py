@@ -575,7 +575,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 						# A non-negated expression cannot match the path separator either, so
 						# remove any literal slash.
 						body = body.replace('/', '')
-						if body.startswith('^'):
+						if body.startswith(('^', ':', '.', '=')):
+							# Hyperscan reads a leading ':', '.' or '=' as the start of a
+							# POSIX class ("[:a:]") or collating element ("[.a.]", "[=a=]")
+							# and rejects the regex. Escape it.
+							# - TODO: Consider moving the escaping of the leading ':', '.',
+							#   and '=' to a function in "_backends/_utils.py" because it's
+							#   backend specific.
 							body = '\\' + body
 
 						if not body:

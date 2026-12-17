@@ -134,6 +134,36 @@ class BracketExprTest(SpecsMixin, TestCase):
 					self.assertFalse(spec.match_file('a.b'))
 					self.assertTrue(spec.match_file('a/b'))
 
+	def test_02_prce(self):
+		"""
+		Test PCRE character classes are treated as normal characters.
+		"""
+		for line, char in [
+			('[:alpha:]', 'p'),
+			('[.a.]', '.'),
+			('[=a=]', '='),
+		]:
+			for sub_test in self.specs_from_lines([
+				line,
+				f"x{line}",
+			], sub_params=dict(char=char, line=line)):
+				with sub_test() as spec:
+					for path in [
+						'a',
+						char,
+						'xa',
+						f'x{char}',
+						'dir/a',
+					]:
+						self.assertTrue(spec.match_file(path), path)
+
+					for path in [
+						'b',
+						'xb',
+						line,
+					]:
+						self.assertFalse(spec.match_file(path), path)
+
 
 class BracketLiteralTest(SpecsMixin, TestCase):
 	"""
