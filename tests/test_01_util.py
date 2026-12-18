@@ -151,6 +151,18 @@ class DetailedMatchFilesTest(TestCase):
 				self.assertEqual(set(results), {'notes.txt'})
 				self.assertEqual(results['notes.txt'].patterns, [patterns[-1]])
 
+	def test_duplicate_files(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', 'report.*']))
+		for all_matches in (False, True):
+			with self.subTest(all_matches=all_matches):
+				results = detailed_match_files(
+					patterns, ['report.txt', 'report.txt'], all_matches)
+				self.assertEqual(set(results), {'report.txt'})
+				if all_matches:
+					self.assertEqual(results['report.txt'].patterns, patterns)
+				else:
+					self.assertEqual(results['report.txt'].patterns, [patterns[-1]])
+
 	def test_negation_removes_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!notes.txt']))
 		self.assertEqual(detailed_match_files(patterns, ['notes.txt']), {})

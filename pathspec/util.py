@@ -158,7 +158,9 @@ def detailed_match_files(
 	Returns the matched files (:class:`dict`) which maps each matched file
 	(:class:`str`) to the patterns that matched in order (:class:`.MatchDetail`).
 	"""
-	all_files = files if isinstance(files, Collection) else list(files)
+	# Deduplicate repeated paths so each pattern is only recorded once
+	# per file, even if the caller lists a file more than once.
+	all_files = list(dict.fromkeys(files))
 	return_files: dict[str, MatchDetail] = {}
 	for pattern in patterns:
 		if pattern.include is not None:
