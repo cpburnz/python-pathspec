@@ -13,7 +13,7 @@ API changes:
 - Removed: `RegexPattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 - The re2 and hyperscan backends now raise `ValueError` instead of `TypeError` for a pattern they cannot match (e.g., one that is not a `RegexPattern`). With the default "best" backend, such patterns use the simple backend instead.
 - `GitIgnoreSpec` no longer reports a directory as ignored by `*` or `**` when a later directory pattern re-includes it (e.g., `*` followed by `!*/`).
-- `GitIgnoreSpec` lets an include directory pattern override an earlier file pattern (e.g., `!*.py` followed by `*/` ignores `sub/b.py`), as it did before 1.0.0.
+- `GitIgnoreSpec` lets an include directory pattern override an earlier file pattern (e.g., `!*.py` followed by `*/` now matches `sub/b.py`), as it did before 1.0.0.
 
 Bug fixes:
 
