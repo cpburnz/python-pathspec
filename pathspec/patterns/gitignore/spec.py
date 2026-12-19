@@ -201,11 +201,6 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			# a literal hash (i.e., '\#').
 			return (None, None)
 
-		elif pattern_str == '/':
-			# EDGE CASE: According to `git check-ignore` (v2.4.1), a single '/' does
-			# not match any file.
-			return (None, None)
-
 		if pattern_str.startswith('!'):
 			# A pattern starting with an exclamation mark ('!') negates the pattern
 			# (exclude instead of include). Escape the exclamation mark with a
@@ -217,8 +212,11 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 			include = True
 
 		if not pattern_str:
-			# A blank pattern is a null-operation (neither includes nor excludes
-			# files).
+			# Git treats a blank pattern as a no match.
+			return (None, None)
+
+		if pattern_str == '/':
+			# Git treats a single `/` (including `!/`) as a no match.
 			return (None, None)
 
 		if _has_ending_escape(pattern_str):

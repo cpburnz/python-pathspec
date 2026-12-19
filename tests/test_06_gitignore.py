@@ -783,3 +783,32 @@ class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):
 			for sub_test in self.specs_from_lines([pattern]):
 				with sub_test() as spec:
 					self.assertTrue(spec.match_file(path))
+
+
+class GitIgnoreSpecIssue180Test(GitIgnoreSpecMixin, TestCase):
+	"""
+	The :class:`GitIgnoreSpecIssue180Test` class tests the :class:`.GitIgnoreSpec`
+	implementation for pull request #180.
+	"""
+
+	def test_1_negated_root_noop(self):
+		"""
+		Test that a negated root-only pattern (``!/``) is a no-op, and does not
+		cancel the directory patterns before it. Confirmed with Git 2.43.0.
+		"""
+		for lines, ignored, not_ignored in [
+			(['a/', '!/'], ['a/', 'a/b/', 'a/b/c', 'a/f.txt'], ['top.txt']),
+			(['/a/', '!/'], ['a/', 'a/b/', 'a/b/c', 'a/f.txt'], ['top.txt']),
+			(['a/b/', '!/'], ['a/b/', 'a/b/c'], ['a/', 'a/f.txt']),
+			(['a', '!/'], ['a/', 'a/b/', 'a/b/c', 'a/f.txt'], ['top.txt']),
+			(['*.log', '!/'], ['x.log/', 'x.log/y'], ['top.txt']),
+			(['a/*', '!/'], ['a/b/', 'a/b/c', 'a/f.txt'], ['top.txt']),
+			(['a/', '!/', '*.txt'], ['a/b/c', 'a/f.txt', 'top.txt'], ['x.log/y']),
+		]:
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					for path in ignored:
+						self.assertTrue(spec.match_file(path), path)
+
+					for path in not_ignored:
+						self.assertFalse(spec.match_file(path), path)
