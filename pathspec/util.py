@@ -650,17 +650,9 @@ def normalize_file(
 	if '//' in norm_file or '/./' in norm_file:
 		norm_file = _NORMALIZE_INTERIOR_PATH.sub('/', norm_file)
 
-	# Remove all leading current directory prefixes.
-	prefix_length = 0
-	while norm_file.startswith('./', prefix_length):
-		prefix_length += 2
-	norm_file = norm_file[prefix_length:]
-
-	# Make absolute path relative.
-	if norm_file.startswith('/'):
-		norm_file = norm_file[1:]
-
-	return norm_file
+	# Interior normalization has already collapsed every '//' and '/./',
+	# so at most one leading './' or '/' remains.
+	return norm_file.removeprefix('./').removeprefix('/')
 
 
 @deprecated((

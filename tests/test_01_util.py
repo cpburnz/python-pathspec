@@ -1128,6 +1128,12 @@ class NormalizeFileTest(TestCase):
 			with self.subTest(file=file):
 				self.assertEqual(normalize_file(file), 'a.txt')
 
+	def test_02_mixed_directory_prefixes(self):
+		for prefix in ('.//.///', '//././/', './././/./'):
+			with self.subTest(prefix=prefix):
+				self.assertEqual(normalize_file(prefix), '')
+				self.assertEqual(normalize_file(prefix + '.hidden/'), '.hidden/')
+
 	def test_02_repeated_prefixes_with_anchored_patterns(self):
 		for spec_class in (pathspec.PathSpec, pathspec.GitIgnoreSpec):
 			with self.subTest(spec_class=spec_class):
