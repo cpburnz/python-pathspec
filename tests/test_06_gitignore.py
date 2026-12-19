@@ -887,3 +887,65 @@ class GitIgnoreSpecPull133Test(TestCase):
 						[spec.check_file(path).include for path in paths],
 						expected,
 					)
+
+
+class GitIgnoreSpecMatchOrderTest(GitIgnoreSpecMixin, TestCase):
+	"""
+	The :class:`GitIgnoreSpecMatchOrderTest` class tests that every backend and
+	configuration of :class:`.GitIgnoreSpec` resolves file and directory matches
+	the same way, regardless of the order the patterns are checked or the matches
+	are produced in.
+	"""
+
+	def test_1_include_dir_overrides_file(self):
+		"""
+		Test that the last file match takes precedence over directory matches,
+		unless an include directory match comes after it. Then the last directory
+		match takes precedence. Before, the simple backend's reverse evaluation
+		ignored the include directory match, and the re2 and hyperscan backends
+		depended on the order of their matches.
+		"""
+		for lines, expected in [
+			(['!*.py', '*/'], {
+				'a.py': (False, 0),
+				'sub/': (True, 1),
+				'sub/b.py': (True, 1),
+				'sub/b.txt': (True, 1),
+				'sub/d/c.py': (True, 1),
+			}),
+			(['!*', '*/'], {
+				'a.txt': (False, 0),
+				'sub/': (True, 1),
+				'sub/b.py': (True, 1),
+				'sub/d/': (True, 1),
+			}),
+			(['!*', 'sub/**', '*/'], {
+				'a.txt': (False, 0),
+				'sub/b.py': (True, 2),
+				'sub/d/c.py': (True, 2),
+			}),
+			(['*/', '!sub/'], {
+				'sub/': (False, 1),
+				'sub/b.py': (False, 1),
+				'other/o.txt': (True, 0),
+			}),
+			# NOTICE: Git ignores "sub/b.py" by "*" because "*/" and "!*/" do not
+			# match the file itself.
+			(['*', '*/', '!*/'], {
+				'a.txt': (True, 0),
+				'sub/': (False, 2),
+				'sub/b.py': (False, 2),
+			}),
+			(['*.txt', '!sub/', 'sub/d/'], {
+				'a.txt': (True, 0),
+				'sub/b.txt': (True, 0),
+				'sub/d/c.txt': (True, 2),
+			}),
+		]:
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					results = {
+						__path: (__res.include, __res.index)
+						for __path, __res in zip(expected, map(spec.check_file, expected))
+					}
+					self.assertEqual(results, expected)

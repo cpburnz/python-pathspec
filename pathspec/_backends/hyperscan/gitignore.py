@@ -31,6 +31,7 @@ from pathspec._typing import (
 
 from .._utils import (
 	is_native_compatible,
+	resolve_gitignore_match,
 	translate_regex_flags)
 
 from ._base import (
@@ -55,7 +56,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	"""
 
 	# Change type hint.
-	_out: tuple[Optional[bool], int, int]  # type: ignore[assignment]
+	_out: tuple[Optional[bool], int, Optional[bool], int, int]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -72,15 +73,22 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
 
-		self._out = (None, -1, 0)
+		self._out = (None, -1, None, -1, -1)
 		"""
-		*_out* (:class:`tuple`) stores the current match:
+		*_out* (:class:`tuple`) stores the current matches:
 
-		-	*0* (:class:`bool` or :data:`None`) is the match include.
+		-	*0* (:class:`bool` or :data:`None`) is the include of the last file
+			match.
 
-		-	*1* (:class:`int`) is the match index.
+		-	*1* (:class:`int`) is the index of the last file match, or -1.
 
-		-	*2* (:class:`int`) is the match priority.
+		-	*2* (:class:`bool` or :data:`None`) is the include of the last directory
+			match.
+
+		-	*3* (:class:`int`) is the index of the last directory match, or -1.
+
+		-	*4* (:class:`int`) is the index of the last include directory match, or
+			-1.
 		"""
 
 	@override
@@ -220,18 +228,13 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1, 0)
+		self._out = (None, -1, None, -1, -1)
 		if HS_USE_VECTORED_MODE:
 			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
 		else:
 			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
-		out_index: Optional[int]
-		out_include, out_index = self._out[:2]
-		if out_index == -1:
-			out_index = None
-
-		return (out_include, out_index)
+		return resolve_gitignore_match(*self._out)
 
 	@override
 	def __on_match(
@@ -250,25 +253,27 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		expr_dat = self._expr_data[expr_id]
 
-		is_dir_pattern = expr_dat.is_dir_pattern
-		if is_dir_pattern:
-			# Pattern matched by a directory pattern.
-			priority = 1
-		else:
-			# Pattern matched by a file pattern.
-			priority = 2
-
 		# WARNING: Hyperscan does not guarantee matches will be produced in order!
+		# Track the last file match, the last directory match, and the last include
+		# directory match, which gives the same result in any order.
 		include = expr_dat.include
 		index = expr_dat.index
-		prev_index = self._out[1]
-		prev_priority = self._out[2]
-		if (
-			(include and is_dir_pattern and index > prev_index)
-			or (priority == prev_priority and index > prev_index)
-			or priority > prev_priority
-		):
-			out_tup = (include, expr_dat.index, priority)
-			self._out = out_tup  # type: ignore
+		file_include, file_index, dir_include, dir_index, include_dir_index = self._out
+		if expr_dat.is_dir_pattern:
+			# Pattern matched by a directory pattern.
+			if index > dir_index:
+				dir_include = include
+				dir_index = index
 
+			if include and index > include_dir_index:
+				include_dir_index = index
+
+		elif index > file_index:
+			# Pattern matched by a file pattern.
+			file_include = include
+			file_index = index
+
+		self._out = (
+			file_include, file_index, dir_include, dir_index, include_dir_index,
+		)
 		return None

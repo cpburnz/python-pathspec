@@ -12,6 +12,7 @@ from collections.abc import (
 from functools import (
 	reduce)
 from typing import (
+	Optional,  # Replaced by `X | None` in 3.10.
 	Union,  # Replaced by `X | Y` in 3.10.
 	TypeVar,
 	overload)
@@ -127,6 +128,52 @@ def is_native_compatible(pattern: Pattern) -> bool:
 		return False
 
 	return supports_regex_flags(regex.flags)
+
+
+def resolve_gitignore_match(
+	file_include: Optional[bool],
+	file_index: int,
+	dir_include: Optional[bool],
+	dir_index: int,
+	include_dir_index: int,
+) -> tuple[Optional[bool], Optional[int]]:
+	"""
+	Resolve the result of a :class:`~pathspec.gitignore.GitIgnoreSpec` match from
+	the matched patterns, independent of the order the matches were produced in.
+
+	*file_include* (:class:`bool` or :data:`None`) is the include of the last
+	pattern matching by a file pattern.
+
+	*file_index* (:class:`int`) is the index of the last pattern matching by a
+	file pattern, or -1 for none.
+
+	*dir_include* (:class:`bool` or :data:`None`) is the include of the last
+	pattern matching by a directory pattern.
+
+	*dir_index* (:class:`int`) is the index of the last pattern matching by a
+	directory pattern, or -1 for none.
+
+	*include_dir_index* (:class:`int`) is the index of the last include pattern
+	matching by a directory pattern, or -1 for none.
+
+	Returns a :class:`tuple` containing whether to include the file
+	(:class:`bool` or :data:`None`), and the index of the matched pattern
+	(:class:`int` or :data:`None`).
+	"""
+	# The last pattern matching by a file pattern takes precedence over patterns
+	# matching by a directory pattern, unless an include pattern matching by a
+	# directory pattern comes after it. Then the last pattern matching by a
+	# directory pattern takes precedence. This is the same result as checking the
+	# patterns in order.
+
+	# A pattern can match by both its directory and file variants. Its file match
+	# takes precedence over its own directory match.
+	if file_index != -1 and file_index >= include_dir_index:
+		return (file_include, file_index)
+	elif dir_index != -1:
+		return (dir_include, dir_index)
+	else:
+		return (None, None)
 
 
 def supports_regex_flags(flags: int) -> bool:

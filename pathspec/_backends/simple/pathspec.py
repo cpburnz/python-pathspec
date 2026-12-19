@@ -46,7 +46,7 @@ class SimplePsBackend(_Backend):
 		or remove them (:data:`False`).
 
 		*no_reverse* (:class:`bool`) is whether to keep the pattern order
-		(:data:`True`), or reverse the order (:data:`True`).
+		(:data:`True`), or reverse the order (:data:`False`).
 		"""
 
 		self._is_reversed: bool = not no_reverse

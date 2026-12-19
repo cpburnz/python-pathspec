@@ -28,6 +28,7 @@ from pathspec._typing import (
 
 from .._utils import (
 	is_native_compatible,
+	resolve_gitignore_match,
 	translate_regex_flags)
 
 from ._base import (
@@ -159,34 +160,34 @@ class Re2GiBackend(Re2PsBackend):
 		if not match_ids:
 			return (None, None)
 
-		out_include: Optional[bool] = None
-		out_index: int = -1
-		out_priority = -1
+		# WARNING: According to the documentation on `RE2::Set::Match()`, there is
+		# no guarantee matches will be produced in order! Track the last file match,
+		# the last directory match, and the last include directory match, which
+		# gives the same result in any order.
+		file_include: Optional[bool] = None
+		file_index = -1
+		dir_include: Optional[bool] = None
+		dir_index = -1
+		include_dir_index = -1
 
 		regex_data = self._regex_data
 		for regex_id in match_ids:
 			regex_dat = regex_data[regex_id]
-
-			is_dir_pattern = regex_dat.is_dir_pattern
-			if is_dir_pattern:
-				# Pattern matched by a directory pattern.
-				priority = 1
-			else:
-				# Pattern matched by a file pattern.
-				priority = 2
-
-			# WARNING: According to the documentation on `RE2::Set::Match()`, there is
-			# no guarantee matches will be produced in order!
-			include = regex_dat.include
 			index = regex_dat.index
-			if (
-				(include and is_dir_pattern and index > out_index)
-				or (priority == out_priority and index > out_index)
-				or priority > out_priority
-			):
-				out_include = include
-				out_index = index
-				out_priority = priority
+			if regex_dat.is_dir_pattern:
+				# Pattern matched by a directory pattern.
+				if index > dir_index:
+					dir_include = regex_dat.include
+					dir_index = index
 
-		assert out_index != -1, (out_index, out_include, out_priority)
-		return (out_include, out_index)
+				if regex_dat.include and index > include_dir_index:
+					include_dir_index = index
+
+			elif index > file_index:
+				# Pattern matched by a file pattern.
+				file_include = regex_dat.include
+				file_index = index
+
+		return resolve_gitignore_match(
+			file_include, file_index, dir_include, dir_index, include_dir_index,
+		)

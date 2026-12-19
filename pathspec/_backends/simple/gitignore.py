@@ -47,7 +47,7 @@ class SimpleGiBackend(SimplePsBackend):
 		or remove them (:data:`False`).
 
 		*no_reverse* (:class:`bool`) is whether to keep the pattern order
-		(:data:`True`), or reverse the order (:data:`True`).
+		(:data:`True`), or reverse the order (:data:`False`).
 		"""
 		super().__init__(patterns, no_filter=no_filter, no_reverse=no_reverse)
 
@@ -96,9 +96,11 @@ class SimpleGiBackend(SimplePsBackend):
 						out_index = index
 						out_priority = priority
 
-				if is_reversed and priority == 2:
+				if is_reversed and (priority == 2 or (include and dir_mark)):
 					# Patterns are being checked in reverse order. The first pattern that
-					# matches with priority 2 takes precedence.
+					# matches with priority 2 takes precedence. The first include pattern
+					# that matches by a directory pattern overrides every earlier pattern
+					# (as in forward order), so stop there too.
 					break
 
 		return (out_include, out_index)
