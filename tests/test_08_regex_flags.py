@@ -258,6 +258,25 @@ class RegexFlagsTest(unittest.TestCase):
 			with self.subTest(spec_class=spec_class):
 				self.assertTrue(spec_class([pattern]).match_file('SECRET'))
 
+	def test_direct_match_inactive_regex(self):
+		regex = re.compile(r'final[.]txt')
+
+		pattern = RegexPattern(regex, include=None)
+		self.assertIsNone(pattern.match_file('final.txt'))
+
+		pattern = RegexPattern(regex, include=False)
+		self.assertIsNotNone(pattern.match_file('final.txt'))
+
+	def test_direct_match_skips_inactive_foreign_regex(self):
+		class ForeignRegex:
+			def match(self, file):
+				raise AssertionError('inactive expression must not be used')
+
+			search = match
+
+		pattern = RegexPattern(ForeignRegex(), include=None)
+		self.assertIsNone(pattern.match_file('final.txt'))
+
 	def test_inactive_foreign_regex_stays_native(self):
 		"""
 		A no-op foreign expression must not demote other active patterns.
