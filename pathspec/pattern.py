@@ -195,7 +195,8 @@ class RegexPattern(Pattern):
 		otherwise, :data:`None`.
 		"""
 		if (
-			(regex := self.regex) is not None
+			self.include is not None
+			and (regex := self.regex) is not None
 			and (match := regex.search(file)) is not None
 		):
 			return RegexMatchResult(match)
