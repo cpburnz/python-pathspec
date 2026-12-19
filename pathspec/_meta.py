@@ -110,5 +110,6 @@ __credits__ = [
 	"Wentao Tong <https://github.com/tongwentao>",
 	"Mohamed Brahim <https://github.com/wissaaamm>",
 	"m815 <https://github.com/marco8154>",
+	"JulioIglesia15 <https://github.com/JulioIglesia15>",
 ]
 __license__ = "MPL 2.0"

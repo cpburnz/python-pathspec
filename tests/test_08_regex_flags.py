@@ -281,8 +281,12 @@ class RegexFlagsTest(unittest.TestCase):
 
 	def test_direct_match_inactive_regex(self):
 		regex = re.compile(r'final[.]txt')
-		self.assertIsNone(RegexPattern(regex, include=None).match_file('final.txt'))
-		self.assertIsNotNone(RegexPattern(regex, include=False).match_file('final.txt'))
+
+		pattern = RegexPattern(regex, include=None)
+		self.assertIsNone(pattern.match_file('final.txt'))
+
+		pattern = RegexPattern(regex, include=False)
+		self.assertIsNotNone(pattern.match_file('final.txt'))
 
 	def test_direct_match_skips_inactive_foreign_regex(self):
 		class ForeignRegex:
@@ -291,7 +295,8 @@ class RegexFlagsTest(unittest.TestCase):
 
 			search = match
 
-		self.assertIsNone(RegexPattern(ForeignRegex(), include=None).match_file('final.txt'))
+		pattern = RegexPattern(ForeignRegex(), include=None)
+		self.assertIsNone(pattern.match_file('final.txt'))
 
 	def test_inactive_foreign_regex_stays_native(self):
 		"""
