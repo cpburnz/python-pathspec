@@ -8,6 +8,7 @@ import os.path
 import shutil
 import tempfile
 import unittest
+import warnings
 from collections.abc import (
 	Iterable)
 from functools import (
@@ -121,6 +122,13 @@ class CheckMatchFileTest(unittest.TestCase):
 
 class DetailedMatchFilesTest(unittest.TestCase):
 	"""Test inclusion and exclusion bookkeeping for detailed matches."""
+
+	def setUp(self):
+		# Fail if `detailed_match_files()` uses deprecated APIs.
+		catcher = warnings.catch_warnings()
+		catcher.__enter__()
+		self.addCleanup(catcher.__exit__, None, None, None)
+		warnings.simplefilter('error', DeprecationWarning)
 
 	def test_negation_without_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!*.log']))
