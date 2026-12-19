@@ -104,13 +104,18 @@ class SimpleGiBackend(SimplePsBackend):
 						dir_include = include
 						dir_index = index
 
-					if is_self and (file_include is None or not is_reversed):
+					if is_self:
 						file_include = include
 						file_index = index
-				elif file_include is None or not is_reversed:
+				else:
 					# Pattern matched by a file pattern.
 					file_include = include
 					file_index = index
+
+				if is_reversed and file_include is not None:
+					# Earlier rules cannot override this path's match. Excluded
+					# ancestors are still checked separately below.
+					break
 
 		if check_ancestors and (dir_include is not None or file_include is not None):
 			# Neither file nor directory negations override an excluded ancestor.
