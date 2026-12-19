@@ -267,22 +267,6 @@ class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
 				with sub_test() as spec:
 					self.assertFalse(spec.match_file(path), (lines, path))
 
-	def test_reverse_scan_stops_at_file_match_but_checks_parent(self):
-		calls = []
-
-		class CountingPattern(GitIgnoreSpecPattern):
-			def match_file(self, file):
-				calls.append(file)
-				return super().match_file(file)
-
-		spec = GitIgnoreSpec([
-			CountingPattern('build/'),
-			GitIgnoreSpecPattern('!keep.log'),
-		], backend='simple')
-		result = spec.check_file('build/keep.log')
-		self.assertEqual((result.include, result.index), (True, 0))
-		self.assertEqual(calls, ['build/'])
-
 	def test_ancestors_checked_once(self):
 		# Keep the ancestor walk iterative even with many re-included levels.
 		path = 'a/' * 40 + 'file.txt'

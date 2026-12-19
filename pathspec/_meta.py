@@ -111,5 +111,6 @@ __credits__ = [
 	"Mohamed Brahim <https://github.com/wissaaamm>",
 	"m815 <https://github.com/marco8154>",
 	"JulioIglesia15 <https://github.com/JulioIglesia15>",
+	"SebastianMontemayorTrujillo <https://github.com/SebastianMontemayorTrujillo>",
 ]
 __license__ = "MPL 2.0"
