@@ -162,7 +162,7 @@ def detailed_match_files(
 	return_files: dict[str, MatchDetail] = {}
 	for pattern in patterns:
 		if pattern.include is not None:
-			result_files = pattern.match(all_files)  # TODO: Replace with `.match_file()`.
+			result_files = (file for file in all_files if pattern.match_file(file) is not None)
 			if pattern.include:
 				# Add files and record pattern.
 				for result_file in result_files:

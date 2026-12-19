@@ -128,12 +128,19 @@ class DetailedMatchFilesTest(TestCase):
 	"""
 
 	def setUp(self):
-		# Suppress deprecation warnings from usage of deprecated functions in
-		# `detailed_match_files()`.
 		catcher = warnings.catch_warnings()
 		catcher.__enter__()
 		self.addCleanup(catcher.__exit__, None, None, None)
-		warnings.simplefilter('ignore', DeprecationWarning)
+		warnings.simplefilter('error', DeprecationWarning)
+
+	def test_match_history(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', 'notes.*']))
+		for all_matches in (False, True):
+			with self.subTest(all_matches=all_matches):
+				results = detailed_match_files(iter(patterns), iter(['notes.txt']), all_matches)
+				self.assertEqual(set(results), {'notes.txt'})
+				expected = patterns if all_matches else patterns[-1:]
+				self.assertEqual(results['notes.txt'].patterns, expected)
 
 	def test_negation_without_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!*.log']))
