@@ -186,6 +186,28 @@ The entry-based methods, such as ``match_tree_entries()``, add directory markers
 automatically.
 
 
+3. Why does ``foo/*`` ignore ``foo/bar/hello.c``?
++++++++++++++++++++++++++++++++++++++++++++++++++
+
+In ``foo/*``, the ``*`` matches ``bar`` without crossing a slash. Since
+``foo/bar`` is a directory, Git also ignores its contents.
+``GitIgnoreSpec.match_file()`` takes the ignored parent into account::
+
+	>>> from pathspec import GitIgnoreSpec
+	>>> spec = GitIgnoreSpec.from_lines(['foo/*'])
+	>>> spec.match_file('foo/bar/hello.c')
+	True
+
+To ignore only files directly inside ``foo/``, use a second pattern to
+include its subdirectories again::
+
+	>>> spec = GitIgnoreSpec.from_lines(['foo/*', '!foo/*/'])
+	>>> spec.match_file('foo/test.json')
+	True
+	>>> spec.match_file('foo/bar/hello.c')
+	False
+
+
 License
 -------
 
