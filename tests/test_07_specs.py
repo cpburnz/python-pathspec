@@ -371,3 +371,22 @@ class MatchFilesTest(SpecsMixin, TestCase):
 						self.assertEqual(matched_files, expected_files)
 						for result_file, orig_file in zip(matched_files, expected_files):
 							self.assertIs(result_file, orig_file)
+
+	def test_02_surrogateescape(self):
+		"""
+		A filename decoded with surrogateescape must not interrupt a scan or
+		match a literal replacement character.
+		"""
+		path = b'report-\xff.txt'.decode('utf-8', 'surrogateescape')
+		files = ['before.txt', path, 'report-\ufffd.txt', 'after.txt']
+		for sub_test in self.specs_from_lines([
+			'# ignored comment',
+			'*.txt',
+			'!report-\ufffd.txt',
+		]):
+			with sub_test() as spec:
+				self.assertEqual(
+					list(spec.match_files(files)), ['before.txt', path, 'after.txt'],
+				)
+				result = spec.check_file(path)
+				self.assertEqual((result.include, result.index), (True, 1))

@@ -30,6 +30,8 @@ from .._utils import (
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
+from ..simple.gitignore import (
+	SimpleGiBackend)
 
 from ._base import (
 	Re2RegexDat,
@@ -43,6 +45,8 @@ class Re2GiBackend(Re2PsBackend):
 	The :class:`Re2GiBackend` class is the :module:`re2` implementation used by
 	:class:`~pathspec.gitignore.GitIgnoreSpec` for matching files.
 	"""
+
+	_fallback_cls = SimpleGiBackend
 
 	@override
 	@staticmethod
@@ -171,7 +175,11 @@ class Re2GiBackend(Re2PsBackend):
 		:meth:`_match_ancestor` for why it can be skipped.
 		"""
 		# Find best match.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		try:
+			match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		except UnicodeEncodeError:
+			return self._fallback.match_file(file)
+
 		if not match_ids:
 			return (None, None)
 

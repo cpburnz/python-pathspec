@@ -33,6 +33,8 @@ from .._utils import (
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
+from ..simple.gitignore import (
+	SimpleGiBackend)
 
 from ._base import (
 	HS_FLAGS,
@@ -54,6 +56,8 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	hyperscan versions affected by the Vectorscan 5.4.12 double-shufti bug (see
 	:data:`HS_USE_VECTORED_MODE`).
 	"""
+
+	_fallback_cls = SimpleGiBackend
 
 	# Change type hint.
 	_out: tuple[Optional[bool], int, Optional[bool], int]  # type: ignore[assignment]
@@ -237,11 +241,16 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
+		try:
+			data = file.encode('utf8')
+		except UnicodeEncodeError:
+			return self._fallback.match_file(file)
+
 		self._out = (None, -1, None, -1)
 		if HS_USE_VECTORED_MODE:
-			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+			db.scan([data], match_event_handler=self.__on_match)
 		else:
-			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+			db.scan(data, match_event_handler=self.__on_match)
 
 		dir_include, dir_index, file_include, file_index = self._out
 		if check_ancestors and (dir_include is not None or file_include is not None):

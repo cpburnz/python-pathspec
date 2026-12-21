@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections.abc import (
 	Sequence)
+from functools import (
+	cached_property)
 from typing import (
 	Any,
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
@@ -30,6 +32,8 @@ from .._utils import (
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
+from ..simple.pathspec import (
+	SimplePsBackend)
 
 from .base import (
 	hyperscan_error)
@@ -52,6 +56,8 @@ class HyperscanPsBackend(_Backend):
 	bug (see :data:`HS_USE_VECTORED_MODE`).
 	"""
 
+	_fallback_cls: type[SimplePsBackend] = SimplePsBackend
+
 	def __init__(
 		self,
 		patterns: Sequence[RegexPattern],
@@ -69,8 +75,14 @@ class HyperscanPsBackend(_Backend):
 			assert hyperscan_error is not None, (hyperscan, hyperscan_error)
 			raise hyperscan_error
 
+		self._patterns = tuple(patterns)
+		"""
+		The original patterns, including no-ops to preserve their indices when
+		falling back to the simple backend.
+		"""
+
 		use_patterns = enumerate_patterns(
-			patterns, filter=True, reverse=False,
+			self._patterns, filter=True, reverse=False,
 		)
 
 		debug_exprs = bool(_debug_exprs)
@@ -114,11 +126,12 @@ class HyperscanPsBackend(_Backend):
 		-	*1* (:class:`int`) is the match index.
 		"""
 
-		self._patterns: dict[int, RegexPattern] = dict(use_patterns)
+	@cached_property
+	def _fallback(self) -> SimplePsBackend:
 		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
+		Match paths containing surrogate-escaped bytes without encoding them.
 		"""
+		return self._fallback_cls(self._patterns)
 
 	@staticmethod
 	def _init_db(
@@ -230,11 +243,16 @@ class HyperscanPsBackend(_Backend):
 			# match.
 			return (None, None)
 
+		try:
+			data = file.encode('utf8')
+		except UnicodeEncodeError:
+			return self._fallback.match_file(file)
+
 		self._out = (None, -1)
 		if HS_USE_VECTORED_MODE:
-			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+			db.scan([data], match_event_handler=self.__on_match)
 		else:
-			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+			db.scan(data, match_event_handler=self.__on_match)
 
 		out_index: Optional[int]
 		out_include, out_index = self._out

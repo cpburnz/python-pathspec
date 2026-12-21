@@ -233,6 +233,7 @@ class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
 	def test_excluded_ancestor(self):
 		# Expected ignore decisions and pattern indices verified with
 		# git check-ignore --no-index (Git 2.52.0.windows.1).
+		# The surrogate-escaped path was checked with Git 2.54.0 on macOS.
 		for lines, paths in (
 			(['a/', '!a/b/'], ['a/b/file.txt', 'a/b/c/deep.txt']),
 			(['a/', '!a/b/', '!*.txt'], ['a/b/file.txt']),
@@ -241,6 +242,7 @@ class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
 			(['a/**', '!a/b/**'], ['a/b/file.txt', 'a/b/c/deep.txt']),
 			(['a/**', '!*.txt'], ['a/b/file.txt']),
 			(['*', '!*.txt'], ['a/top.txt', 'a/b/file.txt']),
+			(['build?/', '!*.txt'], ['build\udcff/file.txt']),
 		):
 			for sub_test in self.specs_from_lines(lines):
 				with sub_test() as spec:

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections.abc import (
 	Sequence)
+from functools import (
+	cached_property)
 from typing import (
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
 	Optional)  # Replaced by `X | None` in 3.10.
@@ -29,6 +31,8 @@ from .._utils import (
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
+from ..simple.pathspec import (
+	SimplePsBackend)
 
 from .base import (
 	re2_error)
@@ -43,6 +47,8 @@ class Re2PsBackend(_Backend):
 	The :class:`Re2PsBackend` class is the :module:`re2` implementation used by
 	:class:`~pathspec.pathspec.PathSpec` for matching files.
 	"""
+
+	_fallback_cls: type[SimplePsBackend] = SimplePsBackend
 
 	def __init__(
 		self,
@@ -60,8 +66,14 @@ class Re2PsBackend(_Backend):
 		if re2_error is not None:
 			raise re2_error
 
+		self._patterns = tuple(patterns)
+		"""
+		The original patterns, including no-ops to preserve their indices when
+		falling back to the simple backend.
+		"""
+
 		use_patterns = dict(enumerate_patterns(
-			patterns, filter=True, reverse=False,
+			self._patterns, filter=True, reverse=False,
 		))
 		regex_set = self._make_set()
 
@@ -69,12 +81,6 @@ class Re2PsBackend(_Backend):
 		"""
 		*_debug_regex* (:class:`bool`) is whether to include additional debugging
 		information for the regular expressions.
-		"""
-
-		self._patterns: dict[int, RegexPattern] = use_patterns
-		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
 		"""
 
 		self._regex_data: list[Re2RegexDat] = self._init_set(
@@ -92,6 +98,13 @@ class Re2PsBackend(_Backend):
 		"""
 		*_set* (:class:`re2.Set`) is the re2 regex set.
 		"""
+
+	@cached_property
+	def _fallback(self) -> SimplePsBackend:
+		"""
+		Match paths containing surrogate-escaped bytes without encoding them.
+		"""
+		return self._fallback_cls(self._patterns)
 
 	@staticmethod
 	def _init_set(
@@ -188,7 +201,11 @@ class Re2PsBackend(_Backend):
 		# - WARNING: According to the documentation on `RE2::Set::Match()`, there is
 		#   no guarantee matches will be produced in order! Later expressions have
 		#   higher priority.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		try:
+			match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		except UnicodeEncodeError:
+			return self._fallback.match_file(file)
+
 		if not match_ids:
 			return (None, None)
 
