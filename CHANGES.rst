@@ -25,7 +25,7 @@ Bug fixes:
 - `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
 - `Pull #139`_: Match newline characters in paths with `*` and `**`.
 - `Pull #142`_: Fix trailing-space trimming after escaped backslashes.
-- `Issue #146`_: A gitignore pattern that is only an exclamation mark (`!` or `! `) is now a null pattern instead of raising `GitIgnorePatternError`, matching Git. For `GitIgnoreSpec`, so is a pattern ending with an unpaired backslash (e.g., `\`, `foo\`, `**\`).
+- `Issue #146`_: A gitignore pattern that is only an exclamation mark (``!`` or ``! ``) is now a null pattern instead of raising ``GitIgnorePatternError``, matching Git. For ``GitIgnoreSpec``, so is a pattern ending with an unpaired backslash (e.g., ``\``, ``foo\``, ``**\``).
 - `Pull #147`_: Match directory entries with directory-only patterns. `PathSpec.match_entries()` and `.match_tree_entries()` will now match directory entries as directory paths (i.e., with a trailing `/`), instead of as file paths (no trailing `/`).
 - `Pull #149`_: Handle directory-open errors through on_error during tree walks.
 - `Pull #151`_: Preserve externally compiled regex flags during backend selection.
