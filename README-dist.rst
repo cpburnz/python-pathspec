@@ -252,6 +252,10 @@ API changes:
 - `GitIgnoreSpec` no longer reports a directory as ignored by `*` or `**` when a later directory pattern re-includes it (e.g., `*` followed by `!*/`).
 - `GitIgnoreSpec` lets an include directory pattern override an earlier file pattern when it is the last directory pattern to match (e.g., `!*.py` followed by `*/` now matches `sub/b.py`).
 
+New features:
+
+- `Issue #126`_: `.iter_tree_files()` / `.iter_tree_entries()` methods now have a *subdir* parameter to allow traversing only part of the tree.
+
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
@@ -291,6 +295,7 @@ Bug fixes:
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
 
 
+.. _`Issue #126`: https://github.com/cpburnz/python-pathspec/issues/126
 .. _`Pull #128`: https://github.com/cpburnz/python-pathspec/pull/128
 .. _`Pull #133`: https://github.com/cpburnz/python-pathspec/pull/133
 .. _`Pull #135`: https://github.com/cpburnz/python-pathspec/pull/135
