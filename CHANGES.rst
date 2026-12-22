@@ -5,6 +5,10 @@ Change History
 1.2.0 (TBD)
 ------------------
 
+Major changes:
+
+- TODO `Issue #116`_: Change license from MPL-2.0 to dual MIT and MPL-2.0.
+
 API changes:
 
 - Deprecated: `pathspec.util.RecursionError` is now an alias for `pathspec.util.RecursivePathError`. Python has had a built-in named `RecursionError` since 3.5. The alias will be removed from `from pathspec import *` and `from pathspec.util import *` in 2.0.
@@ -58,6 +62,7 @@ Bug fixes:
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
 
 
+.. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
 .. _`Issue #126`: https://github.com/cpburnz/python-pathspec/issues/126
 .. _`Pull #128`: https://github.com/cpburnz/python-pathspec/pull/128
 .. _`Pull #133`: https://github.com/cpburnz/python-pathspec/pull/133
