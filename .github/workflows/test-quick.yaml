@@ -6,9 +6,11 @@ permissions:
 on:
   push:
     branches-ignore:
+      - '1.x'
       - master
   pull_request:
     branches-ignore:
+      - '1.x'
       - master
   workflow_dispatch:
 
