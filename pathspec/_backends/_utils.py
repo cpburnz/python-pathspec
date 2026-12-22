@@ -20,14 +20,26 @@ from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
 
-_END_ANCHOR_BYTES = re.compile(rb'\\.', re.DOTALL)
+_END_ANCHOR_BYTES = re.compile(
+	rb'\\.'
+	rb'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	rb'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?)',
+	re.DOTALL,
+)
 """
-Regular expression to match an escaped character.
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
 """
 
-_END_ANCHOR_STR = re.compile(r'\\.', re.DOTALL)
+_END_ANCHOR_STR = re.compile(
+	r'\\.'
+	r'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	r'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?)',
+	re.DOTALL,
+)
 """
-Regular expression to match an escaped character.
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
 """
 
 _ASCII_FLAGS = int(re.ASCII)
@@ -155,8 +167,14 @@ def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
 
 
 def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
-	"""
-	Translate Python's strict end anchor to the RE2 and Hyperscan spelling.
+	r"""
+	Translate the regular expression syntax which RE2 and Hyperscan do not support.
+
+	-	Python's strict end anchor (`\Z`) is spelled `\z`.
+
+	-	The atomic groups from gitignore patterns become regular groups. They do not
+		change what is matched, and neither engine backtracks. Any other atomic group
+		is kept, and rejected by the engine, because it could change what is matched.
 
 	*regex* (:class:`bytes` or :class:`str`) is the regular expression.
 
@@ -172,7 +190,7 @@ def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
 
 def _sub_end_anchor_bytes(match: re.Match) -> bytes:
 	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
+	Replaces a token matched by :data:`_END_ANCHOR_BYTES`.
 
 	*match* (:class:`re.Match`) is the match object.
 
@@ -181,13 +199,15 @@ def _sub_end_anchor_bytes(match: re.Match) -> bytes:
 	val = match[0]
 	if val == rb'\Z':
 		return rb'\z'
+	elif val == rb'(?>':
+		return rb'(?:'
 	else:
 		return val
 
 
 def _sub_end_anchor_str(match: re.Match) -> str:
 	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
+	Replaces a token matched by :data:`_END_ANCHOR_STR`.
 
 	*match* (:class:`re.Match`) is the match object.
 
@@ -196,6 +216,8 @@ def _sub_end_anchor_str(match: re.Match) -> str:
 	val = match[0]
 	if val == r'\Z':
 		return r'\z'
+	elif val == r'(?>':
+		return r'(?:'
 	else:
 		return val
 
