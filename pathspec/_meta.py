@@ -68,6 +68,7 @@ __credits__ = [
 	"Julie Jones <https://github.com/julie777>",
 	"Guillermo Garcia <https://github.com/Gares95>",
 	"Eesh Saxena <https://github.com/eeshsaxena>",
+	"Bing Gao <https://github.com/binggao1230>",
 	"Midas <https://github.com/KaizenShogun>",
 	"Cohen Karnell <https://github.com/ckarnell>",
 	"KBS <https://github.com/youdie006>",
