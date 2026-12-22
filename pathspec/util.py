@@ -826,7 +826,7 @@ class RecursivePathError(Exception):
 		return self.args[2]
 
 
-# Deprecated since 1.1.2. It conflicts with Python 3.5's built-in
+# Deprecated since 1.2.0. It conflicts with Python 3.5's built-in
 # RecursionError. Kept as a plain alias on 1.x so star imports still provide it.
 RecursionError = RecursivePathError
 

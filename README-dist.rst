@@ -239,7 +239,7 @@ Change History
 ==============
 
 
-1.1.2 (TBD)
+1.2.0 (TBD)
 ------------------
 
 API changes:

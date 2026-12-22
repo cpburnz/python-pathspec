@@ -39,7 +39,7 @@ from .pattern import (
 	Pattern,
 	RegexPattern)
 from .util import (
-	RecursionError,  # Deprecated since 1.1.2.
+	RecursionError,  # Deprecated since 1.2.0.
 	RecursivePathError,
 	iter_tree,  # Deprecated since 0.10.0.
 	lookup_pattern,
