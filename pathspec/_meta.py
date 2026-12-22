@@ -65,6 +65,7 @@ __credits__ = [
 	"Kadir Can Ozden <https://github.com/bysiber>",
 	"Henry Schreiner <https://github.com/henryiii>",
 	"Yilei <https://github.com/yilei>",
+	"Julie Jones <https://github.com/julie777>",
 	"Bing Gao <https://github.com/binggao1230>",
 	"Midas <https://github.com/KaizenShogun>",
 	"Cohen Karnell <https://github.com/ckarnell>",
