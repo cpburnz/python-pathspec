@@ -56,7 +56,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	"""
 
 	# Change type hint.
-	_out: tuple[Optional[bool], int, Optional[bool], int, int]  # type: ignore[assignment]
+	_out: tuple[Optional[bool], int, Optional[bool], int]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -73,7 +73,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
 
-		self._out = (None, -1, None, -1, -1)
+		self._out = (None, -1, None, -1)
 		"""
 		*_out* (:class:`tuple`) stores the current matches:
 
@@ -86,9 +86,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			match.
 
 		-	*3* (:class:`int`) is the index of the last directory match, or -1.
-
-		-	*4* (:class:`int`) is the index of the last include directory match, or
-			-1.
 		"""
 
 	@override
@@ -228,7 +225,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1, None, -1, -1)
+		self._out = (None, -1, None, -1)
 		if HS_USE_VECTORED_MODE:
 			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
 		else:
@@ -254,26 +251,21 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		expr_dat = self._expr_data[expr_id]
 
 		# WARNING: Hyperscan does not guarantee matches will be produced in order!
-		# Track the last file match, the last directory match, and the last include
-		# directory match, which gives the same result in any order.
+		# Track the last file match and the last directory match, which gives the
+		# same result in any order.
 		include = expr_dat.include
 		index = expr_dat.index
-		file_include, file_index, dir_include, dir_index, include_dir_index = self._out
+		file_include, file_index, dir_include, dir_index = self._out
 		if expr_dat.is_dir_pattern:
 			# Pattern matched by a directory pattern.
 			if index > dir_index:
 				dir_include = include
 				dir_index = index
 
-			if include and index > include_dir_index:
-				include_dir_index = index
-
 		elif index > file_index:
 			# Pattern matched by a file pattern.
 			file_include = include
 			file_index = index
 
-		self._out = (
-			file_include, file_index, dir_include, dir_index, include_dir_index,
-		)
+		self._out = (file_include, file_index, dir_include, dir_index)
 		return None

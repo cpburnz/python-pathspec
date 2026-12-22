@@ -900,10 +900,10 @@ class GitIgnoreSpecMatchOrderTest(GitIgnoreSpecMixin, TestCase):
 	def test_1_include_dir_overrides_file(self):
 		"""
 		Test that the last file match takes precedence over directory matches,
-		unless an include directory match comes after it. Then the last directory
-		match takes precedence. Before, the simple backend's reverse evaluation
-		ignored the include directory match, and the re2 and hyperscan backends
-		depended on the order of their matches.
+		unless the last directory match comes after it and is an include. Before,
+		the simple backend's reverse evaluation ignored the include directory
+		match, and the re2 and hyperscan backends depended on the order of their
+		matches.
 		"""
 		for lines, expected in [
 			(['!*.py', '*/'], {
@@ -929,17 +929,28 @@ class GitIgnoreSpecMatchOrderTest(GitIgnoreSpecMixin, TestCase):
 				'sub/b.py': (False, 1),
 				'other/o.txt': (True, 0),
 			}),
-			# NOTICE: Git ignores "sub/b.py" by "*" because "*/" and "!*/" do not
-			# match the file itself.
 			(['*', '*/', '!*/'], {
 				'a.txt': (True, 0),
 				'sub/': (False, 2),
-				'sub/b.py': (False, 2),
+				'sub/b.py': (True, 0),
 			}),
 			(['*.txt', '!sub/', 'sub/d/'], {
 				'a.txt': (True, 0),
 				'sub/b.txt': (True, 0),
 				'sub/d/c.txt': (True, 2),
+			}),
+			# A re-included directory does not override an earlier file match.
+			(['TAGS', 'tags', '!tags/'], {
+				'tags': (True, 1),
+				'tags/': (False, 2),
+				'tags/TAGS': (True, 0),
+				'tags/a.c': (False, 2),
+			}),
+			(['*.log', '.yarn/*', '!.yarn/releases'], {
+				'.yarn/cache/a.zip': (True, 1),
+				'.yarn/releases/': (False, 2),
+				'.yarn/releases/debug.log': (True, 0),
+				'.yarn/releases/yarn.js': (False, 2),
 			}),
 		]:
 			for sub_test in self.specs_from_lines(lines):

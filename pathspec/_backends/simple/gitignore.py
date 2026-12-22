@@ -17,6 +17,8 @@ from pathspec.patterns.gitignore.spec import (
 from pathspec._typing import (
 	override)  # Added in 3.12.
 
+from .._utils import (
+	resolve_gitignore_match)
 from .pathspec import (
 	SimplePsBackend)
 
@@ -64,43 +66,40 @@ class SimpleGiBackend(SimplePsBackend):
 		"""
 		is_reversed = self._is_reversed
 
-		out_include: Optional[bool] = None
-		out_index: Optional[int] = None
-		out_priority = 0
+		# Track the last file match and the last directory match.
+		file_include: Optional[bool] = None
+		file_index = -1
+		dir_include: Optional[bool] = None
+		dir_index = -1
 		for index, pattern in self._patterns:
 			if (
 				(include := pattern.include) is not None
 				and (match := pattern.match_file(file)) is not None
 			):
 				# Pattern matched.
-
-				# Check for directory marker.
-				dir_mark = match.match.groupdict().get(_DIR_MARK)
-
-				if dir_mark:
+				if match.match.groupdict().get(_DIR_MARK):
 					# Pattern matched by a directory pattern.
-					priority = 1
+					if not is_reversed or dir_index == -1:
+						dir_include = include
+						dir_index = index
+
+						if is_reversed and include:
+							# Patterns are being checked in reverse order. The first include
+							# pattern that matches by a directory pattern takes precedence
+							# over every earlier pattern.
+							break
+
 				else:
 					# Pattern matched by a file pattern.
-					priority = 2
+					file_include = include
+					file_index = index
 
-				if is_reversed:
-					if priority > out_priority:
-						out_include = include
-						out_index = index
-						out_priority = priority
-				else:
-					# Forward.
-					if (include and dir_mark) or priority >= out_priority:
-						out_include = include
-						out_index = index
-						out_priority = priority
+					if is_reversed:
+						# Patterns are being checked in reverse order. The first pattern that
+						# matches by a file pattern takes precedence over every earlier
+						# pattern.
+						break
 
-				if is_reversed and (priority == 2 or (include and dir_mark)):
-					# Patterns are being checked in reverse order. The first pattern that
-					# matches with priority 2 takes precedence. The first include pattern
-					# that matches by a directory pattern overrides every earlier pattern
-					# (as in forward order), so stop there too.
-					break
-
-		return (out_include, out_index)
+		return resolve_gitignore_match(
+			file_include, file_index, dir_include, dir_index,
+		)

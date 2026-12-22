@@ -135,7 +135,6 @@ def resolve_gitignore_match(
 	file_index: int,
 	dir_include: Optional[bool],
 	dir_index: int,
-	include_dir_index: int,
 ) -> tuple[Optional[bool], Optional[int]]:
 	"""
 	Resolve the result of a :class:`~pathspec.gitignore.GitIgnoreSpec` match from
@@ -153,22 +152,20 @@ def resolve_gitignore_match(
 	*dir_index* (:class:`int`) is the index of the last pattern matching by a
 	directory pattern, or -1 for none.
 
-	*include_dir_index* (:class:`int`) is the index of the last include pattern
-	matching by a directory pattern, or -1 for none.
-
 	Returns a :class:`tuple` containing whether to include the file
 	(:class:`bool` or :data:`None`), and the index of the matched pattern
 	(:class:`int` or :data:`None`).
 	"""
 	# The last pattern matching by a file pattern takes precedence over patterns
-	# matching by a directory pattern, unless an include pattern matching by a
-	# directory pattern comes after it. Then the last pattern matching by a
-	# directory pattern takes precedence. This is the same result as checking the
-	# patterns in order.
+	# matching by a directory pattern, unless the last pattern matching by a
+	# directory pattern comes after it and is an include. A directory that is
+	# re-included (e.g., "!sub/") does not override an earlier file match.
 
 	# A pattern can match by both its directory and file variants. Its file match
 	# takes precedence over its own directory match.
-	if file_index != -1 and file_index >= include_dir_index:
+	if dir_index > file_index and dir_include:
+		return (dir_include, dir_index)
+	elif file_index != -1:
 		return (file_include, file_index)
 	elif dir_index != -1:
 		return (dir_include, dir_index)

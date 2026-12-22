@@ -161,14 +161,12 @@ class Re2GiBackend(Re2PsBackend):
 			return (None, None)
 
 		# WARNING: According to the documentation on `RE2::Set::Match()`, there is
-		# no guarantee matches will be produced in order! Track the last file match,
-		# the last directory match, and the last include directory match, which
-		# gives the same result in any order.
+		# no guarantee matches will be produced in order! Track the last file match
+		# and the last directory match, which gives the same result in any order.
 		file_include: Optional[bool] = None
 		file_index = -1
 		dir_include: Optional[bool] = None
 		dir_index = -1
-		include_dir_index = -1
 
 		regex_data = self._regex_data
 		for regex_id in match_ids:
@@ -180,14 +178,11 @@ class Re2GiBackend(Re2PsBackend):
 					dir_include = regex_dat.include
 					dir_index = index
 
-				if regex_dat.include and index > include_dir_index:
-					include_dir_index = index
-
 			elif index > file_index:
 				# Pattern matched by a file pattern.
 				file_include = regex_dat.include
 				file_index = index
 
 		return resolve_gitignore_match(
-			file_include, file_index, dir_include, dir_index, include_dir_index,
+			file_include, file_index, dir_include, dir_index,
 		)
