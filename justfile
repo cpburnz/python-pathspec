@@ -46,6 +46,10 @@ test-all: _test_all
 [group('Development')]
 test-docs: _test_docs
 
+# Run tests using the CPython virtual environment, and fail on first error.
+[group('Development')]
+test-ff: _test_primary_ff
+
 # Create the CPython venv.
 [group('Development')]
 venv-cpy-create: _venv_cpy_create
@@ -117,18 +121,21 @@ _test_docs:
 _test_primary:
 	{{cpy_run}} python -m unittest -v
 
+_test_primary_ff:
+	{{cpy_run}} python -m unittest -f -v
+
 _venv_cpy_create:
 	{{cpy_bin}} -m venv --clear dev/venv-cpy
 
 _venv_cpy_update:
-	{{cpy_run}} pip install -r doc/requirements.txt --uploaded-prior-to "$(date -d '7 days ago' '+%Y-%m-%d')" --upgrade build google-re2 google-re2-stubs hyperscan mypy packaging pip pyright pytest pytest-benchmark setuptools tomli tox twine typing-extensions wheel
+	{{cpy_run}} pip install -r doc/requirements.txt --uploaded-prior-to "$(date -d '30 days ago' '+%Y-%m-%d')" --upgrade build google-re2 google-re2-stubs hyperscan mypy packaging pip pyright pytest pytest-benchmark setuptools tomli tox twine typing-extensions wheel
 	{{cpy_run}} pip install -e .
 
 _venv_pypy_create:
 	{{pypy_bin}} -m venv --clear dev/venv-pypy
 
 _venv_pypy_update:
-	{{pypy_run}} pip install --upgrade hyperscan pip pytest pytest-benchmark setuptools wheel
+	{{pypy_run}} pip install --uploaded-prior-to "$(date -d '30 days ago' '+%Y-%m-%d')" --upgrade hyperscan pip pytest pytest-benchmark setuptools wheel
 	{{pypy_run}} pip install -e .
 
 
@@ -137,7 +144,7 @@ _venv_pypy_update:
 ################################################################################
 
 _dist_build: _dist_prebuild
-	find ./dist -type f -delete
+	if [ -d ./dist ]; then find ./dist -type f -delete; fi
 	{{cpy_run}} python -m build
 
 _dist_prebuild:
