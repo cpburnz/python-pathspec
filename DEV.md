@@ -14,7 +14,7 @@ These are notes to myself for things to review before decommissioning EoL versio
 **Python 3.9:**
 
 - Becomes EoL in 2025-10.
-- Cannot remove support until RHEL 9 ends support in 2027-05-31.
+- Cannot remove support until RHEL 9 ends full support in 2027-05-31.
 - Cannot remove support until all major dependents stop supporting Python 3.9.
 
 **Python 3.10:**
@@ -48,7 +48,7 @@ Review the *flit* versions of the Linux distributions below before raising the m
 
 - Requires *flit_core* 3.2+ (as of 2026-12-22).
 - Limiting which license files are in the wheel (`license-files`) requires 3.11+.
-- Cannot require 3.11+ until RHEL 9 ends support in 2027-05-31. It uses 3.9.0, and its *python-pathspec* package is still updated.
+- Should not require 3.11+ because it would prevent Fedora EPEL 9 from switching from "setup.py" to Flit. RHEL 9 uses 3.9.0.
 
 
 ### Setuptools
@@ -56,6 +56,8 @@ Review the *flit* versions of the Linux distributions below before raising the m
 Setuptools is only used by "setup.py" for legacy installations. Review the *setuptools* versions of the Linux distributions below before changing "setup.cfg" or `setup_requires` in "prebuild.py".
 
 - Requires *setuptools* 40.8.0+ (as of 2026-12-22).
+- Fedora EPEL 9 is the last known distribution to use "setup.py", including `setup.py test` (as of 2026-12-22). Fedora itself uses Flit.
+- Cannot remove "setup.py" until Fedora EPEL 9 switches to Flit (`%pyproject_wheel`).
 - Building with 84.2.1 works, but warns that `license = {text = "..."}` in "pyproject.toml" will no longer be supported after 2027-02-18. The replacement (`license = "MPL-2.0"`) requires *flit_core* 3.11+, and fails to build with 66.1.1 (Debian 12) and 68.1.2 (Ubuntu 24.04).
 
 
@@ -137,6 +139,8 @@ Review the following Linux distributions.
 - RHEL 9:
 	- Oldest release with recent version of *python-pathspec* package (v1.0.3 from 2026-01-09; as of 2026-12-22).
 	- Ends full support on 2027-05-31.
+	- Ends maintenance support on 2032-05-31. Fedora EPEL 9 becomes EoL at the same time.
+	- Package is built using "setup.py" (as of 2026-12-22).
 	- Uses Python 3.9.
 	- Uses Flit 3.9.0.
 	- Uses Setuptools 53.0.0.
