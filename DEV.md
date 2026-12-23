@@ -51,9 +51,31 @@ Review the *flit* versions of the Linux distributions below before raising the m
 - Cannot require 3.11+ until RHEL 9 ends support in 2027-05-31. It uses 3.9.0, and its *python-pathspec* package is still updated.
 
 
+### Setuptools
+
+Setuptools is only used by "setup.py" for legacy installations. Review the *setuptools* versions of the Linux distributions below before changing "setup.cfg" or `setup_requires` in "prebuild.py".
+
+- Requires *setuptools* 40.8.0+ (as of 2026-12-22).
+- Building with 84.2.1 works, but warns that `license = {text = "..."}` in "pyproject.toml" will no longer be supported after 2027-02-18. The replacement (`license = "MPL-2.0"`) requires *flit_core* 3.11+, and fails to build with 66.1.1 (Debian 12) and 68.1.2 (Ubuntu 24.04).
+
+
 ### Linux
 
 Review the following Linux distributions.
+
+**Arch Linux:**
+
+- Goal:
+	- Support current packages (rolling release).
+- Uses Python 3.14 (as of 2026-12-22).
+- Uses Flit 4.2.0 (as of 2026-12-22).
+- Uses Setuptools 84.0.0 (as of 2026-10-01).
+- Package is up-to-date (v1.1.1 from 2026-04-26; as of 2026-12-22).
+- References:
+	- Package: [python](https://archlinux.org/packages/core/x86_64/python/)
+	- Package: [python-flit-core](https://archlinux.org/packages/extra/any/python-flit-core/)
+	- Package: [python-pathspec](https://archlinux.org/packages/extra/any/python-pathspec/)
+	- Package: [python-setuptools](https://archlinux.org/packages/extra/any/python-setuptools/)
 
 **Debian:**
 
@@ -64,16 +86,19 @@ Review the following Linux distributions.
 	- Becomes EoL on 2028-06-30.
 	- Uses Python 3.11.
 	- Uses Flit 3.8.0.
+	- Uses Setuptools 66.1.1.
 - Debian 13 "Trixie":
 	- Current stable release as of 2026-12-22.
 	- Becomes EoL on 2030-06-30.
 	- Uses Python 3.13.
 	- Uses Flit 3.12.0.
+	- Uses Setuptools 78.1.1.
 - References:
 	- [Debian Releases](https://wiki.debian.org/DebianReleases)
 	- Package: [flit](https://packages.debian.org/stable/flit)
 	- Package: [python3](https://packages.debian.org/stable/python3)
 	- Package: [python3-pathspec](https://packages.debian.org/stable/python3-pathspec)
+	- Package: [python3-setuptools](https://packages.debian.org/stable/python3-setuptools)
 
 **Fedora:**
 
@@ -81,9 +106,10 @@ Review the following Linux distributions.
 	- Support oldest supported release.
 - Fedora 44:
 	- Oldest supported release as of 2026-12-22.
-	- Becomes EoL around 2027-06.
+	- Becomes EoL on 2027-06-02.
 	- Uses Python 3.14.
 	- Uses Flit 3.12.0.
+	- Uses Setuptools 80.10.2.
 - References:
 	- [End of Life Releases
 ](https://docs.fedoraproject.org/en-US/releases/eol/)
@@ -92,28 +118,33 @@ Review the following Linux distributions.
 	- [Multiple Pythons](https://developer.fedoraproject.org/tech/languages/python/multiple-pythons.html)
 	- Package: [python-flit-core](https://packages.fedoraproject.org/pkgs/python-flit-core/python3-flit-core/)
 	- Package: [python-pathspec](https://src.fedoraproject.org/rpms/python-pathspec)
+	- Package: [python-setuptools](https://packages.fedoraproject.org/pkgs/python-setuptools/python3-setuptools/)
 
 **Gentoo:**
 
 - Uses Python 3.11+ (as of 2025-06-26).
 - Uses Flit 4.2.0 (as of 2026-12-22).
+- Uses Setuptools 84.2.1 (as of 2026-12-22).
 - References:
 	- Package: [flit-core](https://packages.gentoo.org/packages/dev-python/flit-core)
 	- Package: [pathspec](https://packages.gentoo.org/packages/dev-python/pathspec)
+	- Package: [setuptools](https://packages.gentoo.org/packages/dev-python/setuptools)
 
 **RHEL via Fedora EPEL:**
 
 - Goal:
 	- Support oldest release with recent version of *python-pathspec* package.
 - RHEL 9:
-	- Oldest release with recent version of *python-pathspec* package (v1.0.3; as of 2026-12-22).
+	- Oldest release with recent version of *python-pathspec* package (v1.0.3 from 2026-01-09; as of 2026-12-22).
 	- Ends full support on 2027-05-31.
 	- Uses Python 3.9.
 	- Uses Flit 3.9.0.
+	- Uses Setuptools 53.0.0.
 - References:
 	- [Chapter 1. Introduction to Python](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/9/html/installing_and_using_dynamic_programming_languages/assembly_introduction-to-python_installing-and-using-dynamic-programming-languages#con_python-versions_assembly_introduction-to-python)
 	- Package: [python-flit-core](https://access.redhat.com/errata/RHBA-2024:2530)
 	- Package: [python-pathspec](https://src.fedoraproject.org/rpms/python-pathspec)
+	- Package: [python-setuptools](https://access.redhat.com/errata/RHBA-2025:20517)
 
 **Ubuntu:**
 
@@ -122,23 +153,38 @@ Review the following Linux distributions.
 - Ubuntu 22.04 "Jammy Jellyfish":
 	- Active LTS release as of 2025-06-26.
 	- Ends standard support in 2027-04.
-	- Package is outdated (v0.9.0 from 2021-07-17; as of 2025-06-26).
+	- Package is outdated (v0.9.0 from 2021-07-17; as of 2026-12-22).
 	- Uses Python 3.10.
 	- Uses Flit 3.6.0.
+	- Uses Setuptools 59.6.0.
 - Ubuntu 24.04 "Noble Numbat":
-	- Latest LTS release as of 2025-06-26.
+	- Active LTS release as of 2026-12-22.
 	- Ends standard support in 2029-04.
-	- Package is update-to-date (v0.12.1 from 2023-12-10; as of 2025-06-26).
+	- Package is outdated (v0.12.1 from 2023-12-10; as of 2026-12-22).
 	- Uses Python 3.12.
 	- Uses Flit 3.9.0.
+	- Uses Setuptools 68.1.2.
+- Ubuntu 26.04 "Resolute Raccoon":
+	- Latest LTS release as of 2026-12-22.
+	- Ends standard support in 2031-04.
+	- Package is recent (v1.0.4 from 2026-01-26; as of 2026-12-22).
+	- Uses Python 3.14.
+	- Uses Flit 3.12.0.
+	- Uses Setuptools 78.1.1.
 - References:
 	- [Releases](https://wiki.ubuntu.com/Releases)
 	- Package: [flit](https://packages.ubuntu.com/jammy/flit) (jammy)
 	- Package: [flit](https://packages.ubuntu.com/noble/flit) (noble)
+	- Package: [flit](https://packages.ubuntu.com/resolute/flit) (resolute)
 	- Package: [python3](https://packages.ubuntu.com/jammy/python3) (jammy)
 	- Package: [python3](https://packages.ubuntu.com/noble/python3) (noble)
+	- Package: [python3](https://packages.ubuntu.com/resolute/python3) (resolute)
 	- Package: [python3-pathspec](https://packages.ubuntu.com/jammy/python3-pathspec) (jammy)
 	- Package: [python3-pathspec](https://packages.ubuntu.com/noble/python3-pathspec) (noble)
+	- Package: [python3-pathspec](https://packages.ubuntu.com/resolute/python3-pathspec) (resolute)
+	- Package: [python3-setuptools](https://packages.ubuntu.com/jammy/python3-setuptools) (jammy)
+	- Package: [python3-setuptools](https://packages.ubuntu.com/noble/python3-setuptools) (noble)
+	- Package: [python3-setuptools](https://packages.ubuntu.com/resolute/python3-setuptools) (resolute)
 
 
 ### PyPI
