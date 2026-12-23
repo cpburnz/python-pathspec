@@ -13,7 +13,7 @@ from typing import (
 
 try:
 	import re2
-except ModuleNotFoundError:
+except Exception:
 	re2 = None  # type: ignore[assignment]
 
 from pathspec.pattern import (

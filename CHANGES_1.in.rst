@@ -25,6 +25,7 @@ New features:
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- Importing `pathspec` no longer fails when the re2 or hyperscan library is installed but fails to import. The default "best" backend uses another backend instead.
 - A range in a gitignore bracket expression can end with '[', like in Git (e.g., `[#-[:x]` is the range `#-[` followed by `:` and `x`).
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
