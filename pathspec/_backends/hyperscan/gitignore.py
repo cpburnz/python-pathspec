@@ -16,7 +16,7 @@ from typing import (
 
 try:
 	import hyperscan
-except ModuleNotFoundError:
+except Exception:
 	hyperscan = None  # type: ignore[assignment]
 
 from pathspec.pattern import (

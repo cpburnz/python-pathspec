@@ -16,7 +16,7 @@ from typing import (
 
 try:
 	import hyperscan
-except ModuleNotFoundError:
+except Exception:
 	hyperscan = None  # type: ignore[assignment]
 	HS_FLAGS = 0
 	HS_VERSION = (-1, -1, -1)

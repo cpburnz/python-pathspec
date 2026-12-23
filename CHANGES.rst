@@ -26,6 +26,7 @@ New features:
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- Importing `pathspec` no longer fails when the re2 or hyperscan library is installed but fails to import. The default "best" backend uses another backend instead.
 - The re2 backend now matches paths with a trailing newline (e.g. lines read with `list(open(...))`) the same as the simple and hyperscan backends.
 - The re2 and hyperscan backends no longer give `GitIgnoreSpec` results that depend on the order their matches are produced in.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.

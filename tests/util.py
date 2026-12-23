@@ -229,12 +229,19 @@ def require_backend(name: Optional[BackendNamesHint]) -> None:
 
 	*name* (:class:`str` or :data:`None`) is the backend name.
 
-	Raises :class:`SkipTest` if the backend library is not installed.
+	Raises :class:`SkipTest` if the backend library is not installed. Raises the
+	original error if the library is installed, but failed to import.
 	"""
-	if name == 'hyperscan' and hyperscan_error is not None:
-		raise SkipTest(str(hyperscan_error))
-	elif name == 're2' and re2_error is not None:
-		raise SkipTest(str(re2_error))
+	error: Optional[Exception] = None
+	if name == 'hyperscan':
+		error = hyperscan_error
+	elif name == 're2':
+		error = re2_error
+
+	if isinstance(error, ModuleNotFoundError):
+		raise SkipTest(str(error))
+	elif error is not None:
+		raise error
 
 
 def reverse_inplace(val: list[Any]) -> None:
