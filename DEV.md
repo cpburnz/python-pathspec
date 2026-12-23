@@ -33,9 +33,13 @@ These are notes to myself for things to review before decommissioning EoL versio
 
 - Becomes EoL in 2029-10.
 
-**Python 3.14**
+**Python 3.14:**
 
 - Becomes EoL in 2030-10.
+
+**Python 3.15:**
+
+- Becomes EoL in 2031-10.
 
 References:
 
