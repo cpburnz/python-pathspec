@@ -61,6 +61,10 @@ Bug fixes:
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
 
+Improvements:
+
+- Mark Python 3.15 as supported.
+
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
 .. _`Issue #126`: https://github.com/cpburnz/python-pathspec/issues/126
