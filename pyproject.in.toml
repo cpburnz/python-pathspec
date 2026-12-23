@@ -68,6 +68,7 @@ include = [
 	"*.py",
 	"*.rst",
 	"*.toml",
+	"LICENSE",
 	"LICENSE-*",
 	"benchmarks/",
 	"doc/",
