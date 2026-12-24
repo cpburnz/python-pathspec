@@ -390,3 +390,7 @@ class MatchFilesTest(SpecsMixin, TestCase):
 				)
 				result = spec.check_file(path)
 				self.assertEqual((result.include, result.index), (True, 1))
+
+				# A matcher built for the old rules must not survive in-place addition.
+				spec += spec
+				self.assertEqual(spec.check_file(path).index, 4)

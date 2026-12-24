@@ -33,6 +33,7 @@ from pathspec.backend import (
 	_Backend,
 	_TestBackendFactoryHint)
 from pathspec._backends.agg import (
+	is_native_backend,
 	make_pathspec_backend)
 from pathspec.pattern import (
 	Pattern)
@@ -94,11 +95,7 @@ class PathSpec(Generic[TPattern_co]):
 		else:
 			use_backend = self._make_backend(backend_name, use_patterns)
 
-		self._backend: _Backend = use_backend
-		"""
-		*_backend* (:class:`._Backend`) is the pattern (regular expression) matching
-		backend.
-		"""
+		self._set_backend(use_backend, use_patterns)
 
 		self._backend_name: BackendNamesHint = backend_name
 		"""
@@ -147,7 +144,7 @@ class PathSpec(Generic[TPattern_co]):
 			patterns = [*self.patterns, *other.patterns]
 			backend = self._make_backend(self._backend_name, patterns)
 			self.patterns = patterns
-			self._backend = backend
+			self._set_backend(backend, patterns)
 			return self
 		else:
 			return NotImplemented
@@ -177,7 +174,7 @@ class PathSpec(Generic[TPattern_co]):
 		Returns the file check result (:class:`.CheckResult`).
 		"""
 		norm_file = normalize_file(file, separators)
-		include, index = self._backend.match_file(norm_file)
+		include, index = self._match_file(norm_file)
 		return CheckResult(file, include, index)
 
 	def check_files(
@@ -204,7 +201,7 @@ class PathSpec(Generic[TPattern_co]):
 
 		for orig_file in files:
 			norm_file = normalize_file(orig_file, separators)
-			include, index = self._backend.match_file(norm_file)
+			include, index = self._match_file(norm_file)
 			yield CheckResult(orig_file, include, index)
 
 	def check_tree_files(
@@ -352,6 +349,29 @@ class PathSpec(Generic[TPattern_co]):
 		"""
 		return make_pathspec_backend(name, patterns)
 
+	def _set_backend(self, backend: _Backend, patterns: Sequence[Pattern]) -> None:
+		"""
+		Keep the original pattern indices even if the caller later changes the
+		sequence. Only native backends need a fallback.
+		"""
+		self._backend = backend
+		self._fallback_patterns = tuple(patterns) if is_native_backend(backend) else None
+		self._fallback: Optional[_Backend] = None
+
+	def _match_file(self, file: str) -> tuple[Optional[bool], Optional[int]]:
+		"""
+		Match a normalized path, using the simple backend for paths containing
+		surrogate-escaped bytes that cannot be encoded as UTF-8.
+		"""
+		try:
+			return self._backend.match_file(file)
+		except UnicodeEncodeError:
+			if self._fallback_patterns is None:
+				raise
+			if self._fallback is None:
+				self._fallback = self._make_backend('simple', self._fallback_patterns)
+			return self._fallback.match_file(file)
+
 	def match_entries(
 		self,
 		entries: Iterable[TreeEntry],
@@ -387,7 +407,7 @@ class PathSpec(Generic[TPattern_co]):
 			if entry.is_dir() and not norm_file.endswith('/'):
 				norm_file += '/'
 
-			include, _index = self._backend.match_file(norm_file)
+			include, _index = self._match_file(norm_file)
 
 			if negate:
 				include = not include
@@ -413,7 +433,7 @@ class PathSpec(Generic[TPattern_co]):
 		Returns :data:`True` if *file* matched; otherwise, :data:`False`.
 		"""
 		norm_file = normalize_file(file, separators)
-		include, _index = self._backend.match_file(norm_file)
+		include, _index = self._match_file(norm_file)
 		return bool(include)
 
 	def match_files(
@@ -447,7 +467,7 @@ class PathSpec(Generic[TPattern_co]):
 
 		for orig_file in files:
 			norm_file = normalize_file(orig_file, separators)
-			include, _index = self._backend.match_file(norm_file)
+			include, _index = self._match_file(norm_file)
 
 			if negate:
 				include = not include
