@@ -30,13 +30,18 @@ import pathspec.util
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.util import (
+	AlreadyRegisteredError,
 	RecursivePathError,
+	TreeEntry,
+	append_dir_sep,
 	check_match_file,
 	detailed_match_files,
 	iter_tree_entries,
 	iter_tree_files,
+	lookup_pattern,
 	match_file,
-	normalize_file)
+	normalize_file,
+	register_pattern)
 from tests.util import (
 	get_paths_from_entries,
 	make_dirs,
@@ -44,6 +49,59 @@ from tests.util import (
 	make_links,
 	mkfile,
 	ospath)
+
+
+class AppendDirSepTest(TestCase):
+	"""
+	Test :func:`.append_dir_sep`.
+	"""
+
+	def test_01_directory(self):
+		"""
+		A directory path gets a trailing separator appended.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			dir_path = Path(temp_dir) / 'build'
+			dir_path.mkdir()
+
+			self.assertEqual(
+				append_dir_sep(dir_path), str(dir_path) + os.sep)
+
+	def test_02_file(self):
+		"""
+		A file path is returned unchanged.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			file_path = Path(temp_dir) / 'build.txt'
+			mkfile(file_path)
+
+			self.assertEqual(append_dir_sep(file_path), str(file_path))
+
+	def test_03_missing_path(self):
+		"""
+		A path that does not exist is returned unchanged, so it is
+		treated as a file rather than a directory.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			missing_path = Path(temp_dir) / 'missing'
+
+			self.assertEqual(append_dir_sep(missing_path), str(missing_path))
+
+	def test_04_symlink_to_directory(self):
+		"""
+		A symlink to a directory gets a trailing separator appended.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['real'])
+			try:
+				make_links(temp_path, [('link', 'real')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+
+			link_path = temp_path / 'link'
+			self.assertEqual(
+				append_dir_sep(link_path), str(link_path) + os.sep)
 
 
 class CheckMatchFileTest(TestCase):
@@ -153,6 +211,15 @@ class DetailedMatchFilesTest(TestCase):
 	def test_negation_removes_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!notes.txt']))
 		self.assertEqual(detailed_match_files(patterns, ['notes.txt']), {})
+
+	def test_all_matches_keeps_every_matching_pattern(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', 'notes.txt']))
+
+		results = detailed_match_files(patterns, ['notes.txt'], True)
+		self.assertEqual(results['notes.txt'].patterns, patterns)
+
+		results = detailed_match_files(patterns, ['notes.txt'], False)
+		self.assertEqual(results['notes.txt'].patterns, [patterns[-1]])
 
 
 class InteriorPathNormalizationTest(TestCase):
@@ -1197,3 +1264,144 @@ class RecursionErrorDeprecationTest(TestCase):
 
 		self.assertNotIn('RecursionError', namespace)
 		self.assertNotIn('RecursionError', pathspec.__all__)
+
+
+class RegisterPatternTest(TestCase):
+	"""
+	Test :func:`.register_pattern` and :exc:`.AlreadyRegisteredError`.
+	"""
+
+	NAME = 'test-register-pattern'
+
+	def setUp(self):
+		self.addCleanup(
+			pathspec.util._registered_patterns.pop, self.NAME, None)
+
+	def test_01_register_and_lookup(self):
+		register_pattern(self.NAME, GitIgnoreBasicPattern)
+
+		self.assertIs(lookup_pattern(self.NAME), GitIgnoreBasicPattern)
+
+	def test_02_duplicate_registration(self):
+		register_pattern(self.NAME, GitIgnoreBasicPattern)
+
+		with self.assertRaises(AlreadyRegisteredError) as context:
+			register_pattern(self.NAME, GitIgnoreBasicPattern)
+
+		error = context.exception
+		self.assertEqual(error.name, self.NAME)
+		self.assertIs(error.pattern_factory, GitIgnoreBasicPattern)
+		self.assertIn(self.NAME, error.message)
+		# The original registration is left in place.
+		self.assertIs(lookup_pattern(self.NAME), GitIgnoreBasicPattern)
+
+	def test_03_override_registration(self):
+		register_pattern(self.NAME, GitIgnoreBasicPattern)
+
+		def factory(pattern):
+			return GitIgnoreBasicPattern(pattern)
+
+		register_pattern(self.NAME, factory, override=True)
+
+		self.assertIs(lookup_pattern(self.NAME), factory)
+
+	def test_04_name_must_be_string(self):
+		with self.assertRaises(TypeError):
+			register_pattern(123, GitIgnoreBasicPattern)  # type: ignore[arg-type]
+
+	def test_05_factory_must_be_callable(self):
+		with self.assertRaises(TypeError):
+			register_pattern(self.NAME, 'not-callable')  # type: ignore[arg-type]
+
+		with self.assertRaises(KeyError):
+			lookup_pattern(self.NAME)
+
+
+class TreeEntryTest(TestCase):
+	"""
+	Test :class:`.TreeEntry` file-type and stat accessors.
+	"""
+
+	def _make_entry(self, temp_path, name):
+		entry_path = temp_path / name
+		return TreeEntry(
+			name, name, os.lstat(entry_path), os.stat(entry_path))
+
+	def test_01_file(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_files(temp_path, ['a.txt'])
+			entry = self._make_entry(temp_path, 'a.txt')
+
+			self.assertTrue(entry.is_file())
+			self.assertTrue(entry.is_file(follow_links=False))
+			self.assertFalse(entry.is_dir())
+			self.assertFalse(entry.is_symlink())
+			self.assertEqual(
+				entry.stat().st_ino, os.stat(temp_path / 'a.txt').st_ino)
+			self.assertEqual(
+				entry.stat(follow_links=False).st_ino,
+				os.lstat(temp_path / 'a.txt').st_ino)
+
+	def test_02_directory(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['sub'])
+			entry = self._make_entry(temp_path, 'sub')
+
+			self.assertTrue(entry.is_dir())
+			self.assertFalse(entry.is_file())
+			self.assertFalse(entry.is_symlink())
+
+	def test_03_symlink_to_file(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_files(temp_path, ['a.txt'])
+			try:
+				make_links(temp_path, [('link.txt', 'a.txt')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+			entry = self._make_entry(temp_path, 'link.txt')
+
+			self.assertTrue(entry.is_symlink())
+			# Following the link sees the target file; not following it
+			# sees the link itself, which is not a regular file.
+			self.assertTrue(entry.is_file())
+			self.assertFalse(entry.is_file(follow_links=False))
+			self.assertFalse(entry.is_dir())
+			self.assertNotEqual(
+				entry.stat().st_ino,
+				entry.stat(follow_links=False).st_ino)
+
+	def test_04_symlink_to_directory(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['sub'])
+			try:
+				make_links(temp_path, [('link', 'sub')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+			entry = self._make_entry(temp_path, 'link')
+
+			self.assertTrue(entry.is_symlink())
+			self.assertTrue(entry.is_dir())
+			self.assertFalse(entry.is_dir(follow_links=False))
+			self.assertFalse(entry.is_file())
+
+
+class IterTreeOnErrorTest(TestCase):
+	"""
+	Test that a non-callable *on_error* is rejected by the tree walkers.
+	"""
+
+	def test_01_iter_tree_entries(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			with self.assertRaises(TypeError):
+				list(iter_tree_entries(
+					temp_dir, on_error='not-callable'))  # type: ignore[arg-type]
+
+	def test_02_iter_tree_files(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			with self.assertRaises(TypeError):
+				list(iter_tree_files(
+					temp_dir, on_error='not-callable'))  # type: ignore[arg-type]
