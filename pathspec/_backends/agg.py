@@ -51,6 +51,13 @@ else:
 	_BEST_BACKEND = 'simple'
 
 
+def is_native_backend(backend: _Backend) -> bool:
+	"""
+	Return whether *backend* requires UTF-8 encodable file paths.
+	"""
+	return isinstance(backend, (HyperscanPsBackend, Re2PsBackend))
+
+
 def make_gitignore_backend(
 	name: BackendNamesHint,
 	patterns: Sequence[Pattern],
