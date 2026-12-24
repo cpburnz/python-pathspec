@@ -230,6 +230,14 @@ class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
 	Test directory negations below an excluded ancestor.
 	"""
 
+	def test_simple_directory_match_reuses_first_result(self):
+		pattern = GitIgnoreSpecPattern('build/')
+		backend = SimpleGiBackend([pattern])
+		with patch.object(pattern, 'regex', wraps=pattern.regex) as regex:
+			self.assertEqual(backend.match_file('build/'), (True, 0))
+			self.assertEqual(backend.match_file('build/lib/module.py'), (True, 0))
+			regex.finditer.assert_not_called()
+
 	def test_excluded_ancestor(self):
 		# Expected ignore decisions and pattern indices verified with
 		# git check-ignore --no-index (Git 2.52.0.windows.1).
