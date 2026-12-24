@@ -4,6 +4,7 @@ This module provides common classes for the gitignore patterns.
 from __future__ import annotations
 
 import re
+import sys
 from typing import (
 	Literal,
 	Optional,  # Replaced by `X | None` in 3.10.
@@ -13,6 +14,32 @@ from pathspec.pattern import (
 	RegexPattern)
 from pathspec._typing import (
 	AnyStr)  # Removed in 3.18.
+
+_HAS_ATOMIC_GROUPS = sys.version_info >= (3, 11)
+"""
+Whether :mod:`re` supports atomic groups (``(?>...)``).
+"""
+
+_GLOBSTAR_LEADING = '^(?s:.+/)?'
+"""
+The regular expression for a leading double-asterisk segment.
+"""
+
+_GLOBSTAR_INNER = '(?s:/.+)?'
+"""
+The regular expression for an inner double-asterisk segment. The next part always
+begins with a slash.
+"""
+
+_GLOBSTAR_ESCAPED = '(?s:.+)'
+"""
+The regular expression for a double-asterisk segment with an escaped slash.
+"""
+
+_STAR = '[^/]*'
+"""
+The regular expression for an asterisk within a segment.
+"""
 
 _BRACKET_TOKEN_REGEX = re.compile((
 	# Range, including escaped endpoints.
@@ -68,6 +95,111 @@ _STAR_3P = re.compile(r'\*\*\*+')
 """
 Matches three or more asterisks.
 """
+
+
+def _atomize_globstars(parts: list[str]) -> list[str]:
+	"""
+	Prevent exponential backtracking when a pattern has multiple double-asterisk
+	segments (e.g., ``a/**/b/**/c/**/d``).
+
+	This is the same as :func:`_atomize_stars`, but with whole path segments
+	instead of characters. The segments between two double-asterisks match a fixed
+	number of path segments, so only the first place where they match is needed.
+
+	*parts* (:class:`list` of :class:`str`) contains the regular expression parts.
+
+	Returns the regular expression parts (:class:`list` of :class:`str`).
+	"""
+	starts = [
+		i for i, part in enumerate(parts)
+		if part in (_GLOBSTAR_LEADING, _GLOBSTAR_INNER)
+	]
+	if len(starts) < 2:
+		return parts
+
+	if _GLOBSTAR_ESCAPED in parts or any(
+		part in (_GLOBSTAR_LEADING, _GLOBSTAR_INNER) and next_part == _GLOBSTAR_INNER
+		for part, next_part in zip(parts, parts[1:])
+	):
+		# EDGE CASE: A double-asterisk with an escaped slash (`**\/`) can be next to
+		# another one, or match any number of path segments. The first place is not
+		# always enough.
+		return parts
+
+	# Move the slashes so that each double-asterisk, and the segments after it,
+	# begin after a slash and end with one: `(?s:/.+)?/` is `/(?s:.+/)?`.
+	if parts[starts[0]] == _GLOBSTAR_LEADING:
+		out_parts = ['^']
+	else:
+		out_parts = [*parts[:starts[0]], '/']
+
+	for start, next_start in zip(starts, [*starts[1:], None]):
+		segs = ''.join(parts[start + 1:next_start])
+		if parts[start] == _GLOBSTAR_INNER:
+			assert segs[0] == '/', (segs, parts)
+			segs = segs[1:]
+
+		if next_start is not None:
+			out_parts.append(f"(?>(?s:.+?/)??{segs}/)")
+		else:
+			# The last double-asterisk still needs to backtrack.
+			out_parts.append(f"(?s:.+/)?{segs}")
+
+	return out_parts
+
+
+def _atomize_stars(regex: str, star_starts: list[int]) -> str:
+	"""
+	Prevent exponential backtracking when a segment has multiple asterisks (e.g.,
+	``*a*b*c``).
+
+	The text between two asterisks matches a fixed number of characters. Only the
+	first place where it matches is needed: if the rest of the pattern matches
+	after a later place, it also matches after the first one because the second
+	asterisk can match the characters in between. This means the regex never has
+	to go back to it, which is what an atomic group does. There is no asterisk
+	after the last one to do this, so it is not changed. The same technique is used
+	by :func:`fnmatch.translate`.
+
+	*regex* (:class:`str`) is the regular expression for the segment.
+
+	*star_starts* (:class:`list` of :class:`int`) contains the index of each
+	:data:`_STAR` in *regex*.
+
+	Returns the regular expression (:class:`str`).
+	"""
+	if len(star_starts) < 2:
+		return regex
+
+	out_regex = regex[:star_starts[0]]
+	for start, next_start in zip(star_starts, star_starts[1:]):
+		out_regex += f"(?>[^/]*?{regex[start + len(_STAR):next_start]})"
+
+	return out_regex + regex[star_starts[-1]:]
+
+
+def _can_backtrack_excessively(segs: list[str]) -> bool:
+	"""
+	Check whether the pattern has enough wildcards for its regular expression to
+	backtrack excessively, and :mod:`re` supports the atomic groups to prevent it.
+
+	Atomic groups make common patterns (e.g., ``*foo*``) slower. They are only worth
+	it when there are multiple wildcards which can be retried in combination.
+
+	*segs* (:class:`list` of :class:`str`) contains the pattern segments.
+
+	Returns the answer (:class:`bool`).
+	"""
+	if not _HAS_ATOMIC_GROUPS:
+		return False
+
+	# The last asterisk in a segment, and the last double-asterisk segment, do not
+	# count. Neither does a double-asterisk at the end of the pattern. Escaped
+	# asterisks do not need to be excluded because using atomic groups never changes
+	# what is matched.
+	count = max(segs[:-1].count('**') - 1, 0)
+	count += sum(max(seg.count('*') - 1, 0) for seg in segs if seg != '**')
+	return count >= 2
 
 
 def _collapse_star_runs(segments: list[str]) -> list[str]:
@@ -442,6 +574,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 	def _translate_segment_glob(
 		pattern: str,
 		errors: Literal['git', 'legacy', 'raise'],
+		atomic: bool = False,
 	) -> str:
 		"""
 		Translates the glob pattern to a regular expression. This is used in the
@@ -462,6 +595,9 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
+		*atomic* (:class:`bool`) is whether to use atomic groups to prevent excessive
+		backtracking (see :func:`_atomize_stars`).
+
 		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
 
 		Raises :exc:`._RangeNotationError` when an invalid range notation is found,
@@ -477,6 +613,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 		escape = False
 		regex = ''
+		star_starts: list[int] = []
 		i, end = 0, len(pattern)
 		while i < end:
 			# Get next character.
@@ -494,19 +631,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 			elif char == '*':
 				# Multi-character wildcard. Match any string (except slashes), including
-				# an empty string.
-				while i < end and pattern[i] == '*':
-					i += 1
-				regex += '[^/]*'
-
-			elif char == '*':
-				# Multi-character wildcard. Match any string (except slashes), including
 				# an empty string. Consecutive asterisks within a segment are equivalent
 				# to one. Collapse them.
 				while i < end and pattern[i] == '*':
 					i += 1
 
-				regex += '[^/]*'
+				star_starts.append(len(regex))
+				regex += _STAR
 
 			elif char == '?':
 				# Single-character wildcard. Match any single character (except a
@@ -634,6 +765,9 @@ class _GitIgnoreBasePattern(RegexPattern):
 			# Trailing backslash found. According to the gitignore docs, this "is an
 			# invalid pattern that never matches".
 			raise _TrailingBackslashError()
+
+		if atomic:
+			regex = _atomize_stars(regex, star_starts)
 
 		return regex
 

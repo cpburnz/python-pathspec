@@ -30,6 +30,7 @@ Bug fixes:
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
 - `Issue #129`_ / `Pull #132`_: Fix GitIgnoreSpec re-including files under an excluded directory
+- `Issue #131`_: Prevent exponential backtracking with many asterisks or double-asterisks in a gitignore pattern when using the simple backend on Python 3.11+.
 - `Pull #133`_: Capture the directory marker in the `*/**` regex shortcut so `!*/` can re-include directories.
 - `Issue #134`_: GitIgnoreSpec: reverse and forward evaluation disagree.
 - `Pull #135`_: Escape trailing spaces in `GitIgnoreSpecPattern.escape()`.
@@ -79,6 +80,7 @@ Improvements:
 .. _`Issue #126`: https://github.com/cpburnz/python-pathspec/issues/126
 .. _`Pull #128`: https://github.com/cpburnz/python-pathspec/pull/128
 .. _`Issue #129`: https://github.com/cpburnz/python-pathspec/issues/129
+.. _`Issue #131`: https://github.com/cpburnz/python-pathspec/issues/131
 .. _`Pull #132`: https://github.com/cpburnz/python-pathspec/pull/132
 .. _`Pull #133`: https://github.com/cpburnz/python-pathspec/pull/133
 .. _`Issue #134`: https://github.com/cpburnz/python-pathspec/issues/134
