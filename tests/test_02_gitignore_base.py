@@ -193,6 +193,7 @@ class GitIgnoreBasePatternTest(TestCase):
 		byte_to_escaped = {__b: b'\\' + __b for __b in (
 			__c.encode(_BYTES_ENCODING) for __c in '\\[]!*#? '
 		)}
+		byte_to_escaped[b'\r'] = b'[\r]'
 		for char_ord in range(256):
 			char_byte = chr(char_ord).encode(_BYTES_ENCODING)
 			escape_val = _GitIgnoreBasePattern.escape(char_byte)
@@ -204,6 +205,7 @@ class GitIgnoreBasePatternTest(TestCase):
 		Test escaping unicode strings.
 		"""
 		char_to_escaped = {__c: f"\\{__c}" for __c in '\\[]!*#? '}
+		char_to_escaped['\r'] = '[\r]'
 		for char_ord in range(128):
 			char = chr(char_ord)
 			escape_val = _GitIgnoreBasePattern.escape(char)
