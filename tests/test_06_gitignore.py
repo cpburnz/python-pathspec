@@ -2,6 +2,7 @@
 This script tests :class:`.GitIgnoreSpec`.
 """
 
+import io
 import itertools
 from collections.abc import (
 	Iterable,
@@ -308,6 +309,58 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		self.assertEqual(ignores, {
 			'a.txt',
 		}, debug)
+
+	def test_01_reversed_args_none_factory(self):
+		"""
+		Test reversed args for `.from_lines()` when *pattern_factory* is :data:`None`.
+		"""
+		files = {
+			'a.txt',
+			'b.bin',
+		}
+		for label, lines in (
+			('list', ['*.txt']),
+			('generator', (line for line in ['*.txt'])),
+			('stream', io.StringIO('*.txt\n')),
+		):
+			with self.subTest(label=label):
+				spec = GitIgnoreSpec.from_lines(None, lines)
+				results = list(spec.check_files(files))
+				ignores = get_includes(results)
+				debug = debug_results(spec, results)
+				self.assertEqual(ignores, {'a.txt'}, debug)
+				self.assertTrue(all(
+					isinstance(pattern, GitIgnoreSpecPattern)
+					for pattern in spec.patterns
+				))
+
+		with self.subTest(label='empty'):
+			spec = GitIgnoreSpec.from_lines(None, [])
+			self.assertEqual(len(spec), 0)
+			self.assertFalse(spec.match_file('a.txt'))
+
+		with self.subTest(label='explicit_backend'):
+			spec = GitIgnoreSpec.from_lines(None, ['*.txt'], backend='simple')
+			self.assertIsInstance(spec._backend, SimpleGiBackend)
+			self.assertTrue(spec.match_file('a.txt'))
+			self.assertFalse(spec.match_file('b.bin'))
+
+		with self.subTest(label='normal_order_and_keywords'):
+			for spec in (
+				GitIgnoreSpec.from_lines(['*.txt'], None),
+				GitIgnoreSpec.from_lines(pattern_factory=None, lines=['*.txt']),
+			):
+				self.assertTrue(spec.match_file('a.txt'))
+				self.assertFalse(spec.match_file('b.bin'))
+
+		for invalid_args in (
+			(None,),
+			(None, None),
+			(None, 'gitignore'),
+		):
+			with self.subTest(invalid_args=invalid_args):
+				with self.assertRaises(TypeError):
+					GitIgnoreSpec.from_lines(*invalid_args)  # type: ignore[call-overload]
 
 	def test_02_dir_exclusions(self):
 		"""
