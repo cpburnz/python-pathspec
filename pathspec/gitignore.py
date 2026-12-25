@@ -119,7 +119,10 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 
 		Returns the :class:`GitIgnoreSpec` instance.
 		"""
-		if (isinstance(lines, (str, bytes)) or callable(lines)) and _is_iterable(pattern_factory):
+		if (
+			(lines is None or isinstance(lines, (str, bytes)) or callable(lines))
+			and _is_iterable(pattern_factory)
+		):
 			# Support reversed order of arguments from PathSpec.
 			pattern_factory, lines = lines, pattern_factory  # type: ignore
 
