@@ -432,6 +432,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 		if trailing:
 			out_string = stripped + '\\ ' * trailing
 
+		# EDGE CASE: Git strips a trailing carriage return as part of the line
+		# ending, even if it is escaped with a backslash. Put it in a bracket
+		# expression so an escaped filename that ends with one (e.g., the macOS
+		# folder icon "Icon\r") still matches that file.
+		if out_string.endswith('\r'):
+			out_string = out_string[:-1] + '[\r]'
+
 		if return_type is bytes:
 			out_bytes = out_string.encode(_BYTES_ENCODING)
 			return out_bytes  # type: ignore[return-value]
