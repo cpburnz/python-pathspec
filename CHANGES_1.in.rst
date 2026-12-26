@@ -63,6 +63,7 @@ Bug fixes:
 Improvements:
 
 - Mark Python 3.15 as supported.
+- `Pull #207`_: Prevent exponential backtracking with many asterisks or double-asterisks in a gitignore pattern when using the simple backend on Python 3.11+.
 
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
@@ -101,6 +102,7 @@ Improvements:
 .. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 .. _`Pull #197`: https://github.com/cpburnz/python-pathspec/pull/197
+.. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
 
 

@@ -28,6 +28,7 @@ from pathspec._typing import (
 from .._utils import (
 	enumerate_patterns,
 	is_native_compatible,
+	translate_atomic_groups,
 	translate_regex_flags)
 
 from .base import (
@@ -165,7 +166,9 @@ class HyperscanPsBackend(_Backend):
 			assert re_pattern is not None, (pattern_index, pattern)
 
 			# Encode regex.
-			regex = translate_regex_flags(re_pattern.pattern, re_pattern.flags)
+			regex = translate_regex_flags(
+				translate_atomic_groups(re_pattern.pattern), re_pattern.flags,
+			)
 
 			if isinstance(regex, bytes):
 				regex_bytes = regex

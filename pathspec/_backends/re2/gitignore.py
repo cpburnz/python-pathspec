@@ -29,6 +29,7 @@ from pathspec._typing import (
 from .._utils import (
 	is_native_compatible,
 	resolve_gitignore_match,
+	translate_atomic_groups,
 	translate_regex_flags)
 
 from ._base import (
@@ -123,7 +124,9 @@ class Re2GiBackend(Re2PsBackend):
 				use_regexes.append((regex, False))
 
 			for regex, is_dir_pattern in use_regexes:
-				regex = translate_regex_flags(regex, re_pattern.flags)
+				regex = translate_regex_flags(
+					translate_atomic_groups(regex), re_pattern.flags,
+				)
 				if debug:
 					regex_data.append(Re2RegexDebug(
 						include=pattern.include,

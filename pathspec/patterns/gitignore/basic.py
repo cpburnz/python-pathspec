@@ -18,8 +18,12 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
+	_GLOBSTAR_INNER,
+	_GLOBSTAR_LEADING,
 	_GitIgnoreBasePattern,
 	_NeverMatchError,
+	_atomize_globstars,
+	_can_backtrack_excessively,
 	_collapse_star_runs,
 	_split_pattern,
 	_strip_ending_escape,
@@ -262,6 +266,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		Returns the regular expression parts (:class:`list` of :class:`str`).
 		"""
 		# Build regular expression from pattern.
+		atomic = _can_backtrack_excessively(pattern_segs)
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
@@ -276,12 +281,12 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 					# match any leading path segments.
 					# - NOTICE: '(?:^|/)' benchmarks slower using p15 (sm=0.9382,
 					#   hs=0.9966, re2=0.9337).
-					out_parts.append('^(?s:.+/)?')
+					out_parts.append(_GLOBSTAR_LEADING)
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?s:/.+)?')
+					out_parts.append(_GLOBSTAR_INNER)
 					need_slash = True
 
 				else:
@@ -307,7 +312,9 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 					# Match segment glob pattern.
 					# - EDGE CASE: The gitignore docs defer to *fnmatch(3)* which treats
 					#   invalid range notation as a literal.
-					out_parts.append(cls._translate_segment_glob(seg, 'literal'))
+					out_parts.append(cls._translate_segment_glob(
+						seg, 'literal', atomic=atomic,
+					))
 
 				if i == end:
 					if seg == '*':
@@ -323,6 +330,9 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 						out_parts.append('(?:/|$)')
 
 				need_slash = True
+
+		if atomic:
+			out_parts = _atomize_globstars(out_parts)
 
 		return out_parts
 

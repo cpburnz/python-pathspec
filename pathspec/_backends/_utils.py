@@ -31,6 +31,28 @@ classes and word boundaries are ASCII-only.
 would leave alone.
 """
 
+_ATOMIC_GROUP_BYTES = re.compile(
+	rb'\\.'
+	rb'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	rb'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
+	re.DOTALL,
+)
+"""
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
+"""
+
+_ATOMIC_GROUP_STR = re.compile(
+	r'\\.'
+	r'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	r'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
+	re.DOTALL,
+)
+"""
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
+"""
+
 _NOOP_FLAGS = int(re.UNICODE | re.DEBUG)
 r"""
 The compile flags that need no translation.
@@ -188,6 +210,44 @@ def supports_regex_flags(flags: int) -> bool:
 		return False
 
 	return True
+
+
+@overload
+def translate_atomic_groups(regex: str) -> str:
+	...
+
+
+@overload
+def translate_atomic_groups(regex: bytes) -> bytes:
+	...
+
+
+@overload
+def translate_atomic_groups(regex: Union[str, bytes]) -> Union[str, bytes]:
+	...
+
+
+def translate_atomic_groups(regex: Union[str, bytes]) -> Union[str, bytes]:
+	"""
+	Translate the atomic groups from gitignore patterns to regular groups because
+	RE2 and Hyperscan do not support them.
+
+	This does not change what is matched, and neither engine backtracks. Any other
+	atomic group is kept, and rejected by the engine, because it could change what
+	is matched.
+
+	*regex* (:class:`bytes` or :class:`str`) is the regular expression.
+
+	Returns the regular expression (:class:`bytes` or :class:`str`).
+	"""
+	if isinstance(regex, bytes):
+		return _ATOMIC_GROUP_BYTES.sub(
+			lambda match: b'(?:' if match[0] == b'(?>' else match[0], regex,
+		)
+	else:
+		return _ATOMIC_GROUP_STR.sub(
+			lambda match: '(?:' if match[0] == '(?>' else match[0], regex,
+		)
 
 
 @overload
