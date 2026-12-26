@@ -24,6 +24,11 @@ def check_gi_3():
 	return spec
 
 
+def check_gi_4():
+	spec = GitIgnoreSpec.from_lines(None, ['**'])
+	return spec
+
+
 def check_ps_1():
 	spec = PathSpec.from_lines('gitignore', ['**'])
 	return spec

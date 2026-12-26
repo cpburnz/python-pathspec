@@ -228,19 +228,21 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test reversed args for `.from_lines()`.
 		"""
-		spec = GitIgnoreSpec.from_lines('gitignore', ['*.txt'])
 		files = {
 			'a.txt',
 			'b.bin',
 		}
+		for factory in ('gitignore', None):
+			with self.subTest(factory=factory):
+				spec = GitIgnoreSpec.from_lines(factory, ['*.txt'])
 
-		results = list(spec.check_files(files))
-		ignores = get_includes(results)
-		debug = debug_results(spec, results)
+				results = list(spec.check_files(files))
+				ignores = get_includes(results)
+				debug = debug_results(spec, results)
 
-		self.assertEqual(ignores, {
-			'a.txt',
-		}, debug)
+				self.assertEqual(ignores, {
+					'a.txt',
+				}, debug)
 
 	def test_02_dir_exclusions(self):
 		"""
