@@ -1197,9 +1197,14 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
-		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
-		self.assertFalse(pattern.match_file('foobar'))
+		# Git treats "foo**/" like a globstar after a literal prefix
+		# (confirmed with git check-ignore, Git 2.43.0).
+		self.assertEqual(pattern.regex.pattern, f'^foo(?:(?s:.*)/)?bar{_DIR_MARK_OPT}')
+		self.assertTrue(pattern.match_file('foobar'))
+		self.assertTrue(pattern.match_file('foo/bar'))
+		self.assertTrue(pattern.match_file('foo/x/bar'))
 		self.assertTrue(pattern.match_file('foosrodah/bar'))
+		self.assertFalse(pattern.match_file('foo/xbar'))
 
 	def test_b_1_single(self):
 		"""

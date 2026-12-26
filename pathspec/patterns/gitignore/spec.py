@@ -399,6 +399,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		# Build regular expression from pattern.
 		out_parts = []
 		need_slash = False
+		seen_literal_globstar = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
 			if i < end and seg != '**\\':
@@ -441,6 +442,25 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				if seg == '*':
 					# Match whole path segment.
 					out_parts.append('[^/]+')
+
+				elif (
+					i < end
+					and not seen_literal_globstar
+					and seg.endswith('**')
+					and len(seg) > 2
+					and not any(c in seg[:-2] for c in '*?[\\')
+				):
+					# EDGE CASE: Git treats a double-asterisk at the end of a
+					# segment with a literal prefix (e.g., "foo**/bar") like a
+					# globstar: it matches "foobar", "foo/bar", and
+					# "foo/x/bar" (confirmed with git check-ignore, Git 2.43.0).
+					# Only the first such segment behaves this way; a later one
+					# (e.g., "a**/b**/c") is a regular asterisk.
+					seen_literal_globstar = True
+					out_parts.append(cls._translate_segment_glob(seg[:-2], errors))
+					out_parts.append('(?:(?s:.*)/)?')
+					need_slash = False
+					continue
 
 				elif seg == '**\\' and i < end:
 					# EDGE CASE: Git does not match a root path with `**\` like it does
