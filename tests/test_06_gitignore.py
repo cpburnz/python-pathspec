@@ -2,7 +2,6 @@
 This script tests :class:`.GitIgnoreSpec`.
 """
 
-import io
 import itertools
 from collections.abc import (
 	Iterable,
