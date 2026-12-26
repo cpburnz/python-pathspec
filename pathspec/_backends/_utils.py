@@ -23,7 +23,7 @@ from pathspec.pattern import (
 _END_ANCHOR_BYTES = re.compile(
 	rb'\\.'
 	rb'|\[\^?\]?(?:\\.|[^\]\\])*\]'
-	rb'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?)',
+	rb'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
 	re.DOTALL,
 )
 """
@@ -34,7 +34,7 @@ start of an atomic group from a gitignore pattern.
 _END_ANCHOR_STR = re.compile(
 	r'\\.'
 	r'|\[\^?\]?(?:\\.|[^\]\\])*\]'
-	r'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?)',
+	r'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
 	re.DOTALL,
 )
 """

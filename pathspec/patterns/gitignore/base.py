@@ -110,40 +110,50 @@ def _atomize_globstars(parts: list[str]) -> list[str]:
 
 	Returns the regular expression parts (:class:`list` of :class:`str`).
 	"""
-	starts = [
-		i for i, part in enumerate(parts)
-		if part in (_GLOBSTAR_LEADING, _GLOBSTAR_INNER)
-	]
+	wildcards = (_GLOBSTAR_LEADING, _GLOBSTAR_INNER, _GLOBSTAR_ESCAPED)
+	starts = [i for i, part in enumerate(parts) if part in wildcards]
 	if len(starts) < 2:
 		return parts
 
-	if _GLOBSTAR_ESCAPED in parts or any(
-		part in (_GLOBSTAR_LEADING, _GLOBSTAR_INNER) and next_part == _GLOBSTAR_INNER
-		for part, next_part in zip(parts, parts[1:])
-	):
-		# EDGE CASE: A double-asterisk with an escaped slash (`**\/`) can be next to
-		# another one, or match any number of path segments. The first place is not
-		# always enough.
-		return parts
+	blocks = []
+	for start, next_start in zip(starts, [*starts[1:], None]):
+		segs = ''.join(parts[start + 1:next_start])
+		if parts[start] != _GLOBSTAR_LEADING:
+			if not segs.startswith('/'):
+				# EDGE CASE: Double-asterisks can be next to each other when one has an
+				# escaped slash (`**\\/`).
+				return parts
+			segs = segs[1:]
+
+		if next_start is not None and parts[next_start] == _GLOBSTAR_ESCAPED:
+			# The slash before an escaped double-asterisk is its own part.
+			if not segs.endswith('/'):
+				return parts
+			segs = segs[:-1]
+
+		if next_start is not None and not segs:
+			return parts
+
+		blocks.append((parts[start], segs))
 
 	# Move the slashes so that each double-asterisk, and the segments after it,
 	# begin after a slash and end with one: `(?s:/.+)?/` is `/(?s:.+/)?`.
-	if parts[starts[0]] == _GLOBSTAR_LEADING:
+	first = parts[starts[0]]
+	if first == _GLOBSTAR_LEADING:
 		out_parts = ['^']
-	else:
+	elif first == _GLOBSTAR_INNER:
 		out_parts = [*parts[:starts[0]], '/']
+	else:
+		out_parts = parts[:starts[0]]
 
-	for start, next_start in zip(starts, [*starts[1:], None]):
-		segs = ''.join(parts[start + 1:next_start])
-		if parts[start] == _GLOBSTAR_INNER:
-			assert segs[0] == '/', (segs, parts)
-			segs = segs[1:]
-
-		if next_start is not None:
-			out_parts.append(f"(?>(?s:.+?/)??{segs}/)")
+	for i, (part, segs) in enumerate(blocks):
+		if i < len(blocks) - 1:
+			lead = '(?s:.+?)/' if part == _GLOBSTAR_ESCAPED else '(?s:.+?/)??'
+			out_parts.append(f"(?>{lead}{segs}/)")
 		else:
 			# The last double-asterisk still needs to backtrack.
-			out_parts.append(f"(?s:.+/)?{segs}")
+			lead = '(?s:.+)/' if part == _GLOBSTAR_ESCAPED else '(?s:.+/)?'
+			out_parts.append(f"{lead}{segs}")
 
 	return out_parts
 
@@ -197,8 +207,8 @@ def _can_backtrack_excessively(segs: list[str]) -> bool:
 	# count. Neither does a double-asterisk at the end of the pattern. Escaped
 	# asterisks do not need to be excluded because using atomic groups never changes
 	# what is matched.
-	count = max(segs[:-1].count('**') - 1, 0)
-	count += sum(max(seg.count('*') - 1, 0) for seg in segs if seg != '**')
+	count = max(segs[:-1].count('**') + segs[:-1].count('**\\') - 1, 0)
+	count += sum(max(seg.count('*') - 1, 0) for seg in segs if seg not in ('**', '**\\'))
 	return count >= 2
 
 

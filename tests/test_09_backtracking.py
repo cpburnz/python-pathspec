@@ -38,6 +38,8 @@ SLOW_CASES = [
 	('*foo*bar' * 15, 'foobar' * 30, 'foobar' * 30 + 'x'),
 	('/' + '*a*/' * 30 + 'b', 'aaaaaaaa/' * 30 + 'b', 'aaaaaaaa/' * 30 + 'c'),
 	('**/*a*b*/' * 10 + 'c', 'aabb/' * 30 + 'c', 'aabb/' * 30 + 'd'),
+	('a/' + '**\\/b/' * 30 + 'c', 'a/' + 'b/' * 64 + 'c', 'a/' + 'b/' * 64 + 'd'),
+	('**\\/b/' + '**/b/' * 30 + 'c', 'b/' * 64 + 'c', 'b/' * 64 + 'd'),
 ]
 """
 The cases which would take an exponential amount of time without atomic groups.
@@ -142,7 +144,7 @@ class BacktrackingTest(unittest.TestCase):
 	def test_02_same_results_escaped_slash(self):
 		"""
 		Tests double-asterisks with an escaped slash, which can match any number of
-		segments. The first place where the segments after one match is not enough.
+		segments, but not zero.
 		"""
 		pattern = 'a/**/b/**\\/c/**/d/**/e'
 		for factory in PATTERN_CLASSES:
@@ -151,8 +153,8 @@ class BacktrackingTest(unittest.TestCase):
 
 		patterns = [
 			'/'.join(segs)
-			for segs in itertools.product(['**', '**\\', 'a', 'b'], repeat=5)
-			if segs.count('**') >= 2 and segs[-1] != '**\\'
+			for segs in itertools.product(['**', '**\\', 'a', 'b'], repeat=6)
+			if segs[-1] != '**\\'
 		]
 		paths = [
 			'/'.join(segs)
