@@ -51,6 +51,17 @@ ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
 	(r'**\/b', ['a/b', 'a/x/b', 'a/b/child', 'b'], ['a/c']),
 	(r'***\/b', ['a/b', 'a/x/b', 'b'], ['a/c']),
 	(r'a/**\/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/x/b']),
+	(r'**\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'**\/**/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'***\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'/**\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'/**\/**/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'**\/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'**\/**\/b', ['b', 'a/b', 'a/x/b', 'a/b/child'], ['a/c']),
+	(r'**\/**/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'**/**\/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'/**\/**/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'a/**\/**\/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/x/b', 'a/c']),
 ]
 """
 Escaped slash pattern test cases.
@@ -1224,6 +1235,25 @@ class EscapedSlashTest(GitIgnoreBasicMixin, TestCase):
 				with self.subTest(line=line, errors=errors):
 					pattern = GitIgnoreBasicPattern(line, errors=errors)
 					self.assertIsNotNone(pattern.regex)
+
+		pattern = GitIgnoreBasicPattern(r'\/a')
+		self.assertIsNone(pattern.match_file('a'))
+		self.assertIsNone(pattern.match_file('x/a'))
+
+	def test_escaped_globstar_normalization(self):
+		"""
+		Tests that escaped slashes on globstar segments normalize the same as
+		unescaped slashes so duplicate globstars collapse and atomic groups apply.
+		"""
+		for escaped, plain in [
+			(r'a/**\/**\/b', 'a/**/b'),
+			(r'a/**\/b/**\/c/**\/d', 'a/**/b/**/c/**/d'),
+		]:
+			with self.subTest(escaped=escaped, plain=plain):
+				self.assertEqual(
+					GitIgnoreBasicPattern(escaped).regex,
+					GitIgnoreBasicPattern(plain).regex,
+				)
 
 	def test_pattern_matching(self):
 		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
