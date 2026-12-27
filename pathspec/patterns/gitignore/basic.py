@@ -64,19 +64,25 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			# directory. Remove the empty first segment to make the pattern relative
 			# to root.
 			del pattern_segs[0]
+			is_anchored = True
+		else:
+			is_anchored = False
 
-		elif len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1]):
+		# Remove any backslash escape that was paired with a slash (`\/`). This must
+		# run after the leading-slash check so `\/a` is not treated as `/a`, and
+		# before globstar normalization so `**\/` collapses with adjacent `**`
+		# segments.
+		for i in range(len(pattern_segs) - 1):
+			pattern_segs[i] = _strip_ending_escape(pattern_segs[i])
+
+		if not is_anchored and (
+			len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1])
+		):
 			# A single segment pattern with or without a trailing slash ('/') will
 			# match any descendant path. This is equivalent to "**/{pattern}". Prepend
 			# double-asterisk segment to make pattern relative to root.
 			if pattern_segs[0] != '**':
 				pattern_segs.insert(0, '**')
-
-		else:
-			# A pattern without a beginning slash ('/') but contains at least one
-			# prepended directory (e.g., "dir/{pattern}") should match relative to the
-			# root directory. No segment modification is needed.
-			pass
 
 		if not pattern_segs:
 			# After normalization, we end up with no pattern at all. This must be
@@ -271,10 +277,6 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
-			# Remove a backslash escape that was paired with a slash (`\/`).
-			if i < end:
-				seg = _strip_ending_escape(seg)
-
 			if seg == '**':
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
