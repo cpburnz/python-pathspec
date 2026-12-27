@@ -563,15 +563,10 @@ class _GitIgnoreBasePattern(RegexPattern):
 			# expression so an escaped filename that ends with one (e.g., the macOS
 			# folder icon "Icon\r") still matches that file.
 			out_string = out_string[:-1] + '[\r]'
-		elif (
-			last_char.isspace()
-			and last_char not in ' \n'
-			and (return_type is str or last_char.isascii())
-		):
+		elif last_char.isspace() and last_char not in ' \n':
 			# EDGE CASE: Unlike Git, other trailing whitespace is also stripped from a
 			# pattern unless it is escaped with a backslash. Do not use a bracket
-			# expression because Git only matches single bytes with those. A non-ASCII
-			# byte is left alone because it can be part of a UTF-8 character.
+			# expression because Git only matches single bytes with those.
 			out_string = f"{out_string[:-1]}\\{last_char}"
 
 		if return_type is bytes:

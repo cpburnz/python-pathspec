@@ -168,7 +168,7 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 			__c.encode(_BYTES_ENCODING) for __c in '\\[]!*#? '
 		)}
 		byte_to_escaped.update((__b, b'\\' + __b) for __b in (
-			__c.encode(_BYTES_ENCODING) for __c in '\t\v\f\x1c\x1d\x1e\x1f'
+			__c.encode(_BYTES_ENCODING) for __c in '\t\v\f\x1c\x1d\x1e\x1f\x85\xa0'
 		))
 		byte_to_escaped[b'\r'] = b'[\r]'
 		for char_ord in range(256):
@@ -549,12 +549,25 @@ class TrailingWsTest(unittest.TestCase):
 				self.assertTrue(pattern.match_file(name))
 				self.assertIsNone(pattern.match_file(name[:-1] or 'x'))
 
-	def test_4_escape_utf8_bytes(self):
+	def test_4_escape_bytes(self):
 		"""
-		Test that escaping does not split a UTF-8 character whose last byte is
-		whitespace in Latin-1.
+		Test that escaping a binary filename which ends with a byte that is Latin-1
+		whitespace keeps it. The bytes are not interpreted as UTF-8. The escaped
+		patterns are confirmed with git check-ignore (v2.56.1).
 		"""
-		for name in ['\xe0', '\xc5', 'foo\xa0']:
-			with self.subTest(name=name):
-				raw_name = name.encode('utf8')
-				self.assertEqual(_GitIgnoreBasePattern.escape(raw_name), raw_name)
+		for factory, (name, escaped), ending in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern),
+			[
+				(b'foo\t', b'foo\\\t'),
+				(b'foo\x85', b'foo\\\x85'),
+				(b'foo\xa0', b'foo\\\xa0'),
+				(b'foo\xc3\x85', b'foo\xc3\\\x85'),
+				(b'foo\xc3\xa0', b'foo\xc3\\\xa0'),
+			],
+			[b'', b'\n', b'\r\n'],
+		):
+			with self.subTest(f=factory.__name__, name=name, ending=ending):
+				self.assertEqual(factory.escape(name), escaped)
+				pattern = factory(escaped + ending)
+				self.assertTrue(pattern.match_file(name))
+				self.assertIsNone(pattern.match_file(name[:-1]))
