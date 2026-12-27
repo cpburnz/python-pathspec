@@ -102,5 +102,6 @@ __credits__ = [
 	"JulioIglesia15 <https://github.com/JulioIglesia15>",
 	"Kaushik <https://github.com/cosmoh8sgrass>",
 	"Marc Sanz Parreño <https://github.com/marcsanz-dev>",
+	"Tanush <https://github.com/tm-droid>",
 ]
 __license__ = "MPL 2.0"

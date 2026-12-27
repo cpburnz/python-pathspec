@@ -167,6 +167,10 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 		byte_to_escaped = {__b: b'\\' + __b for __b in (
 			__c.encode(_BYTES_ENCODING) for __c in '\\[]!*#? '
 		)}
+		byte_to_escaped.update((__b, b'\\' + __b) for __b in (
+			__c.encode(_BYTES_ENCODING) for __c in '\t\v\f\x1c\x1d\x1e\x1f'
+		))
+		byte_to_escaped[b'\r'] = b'[\r]'
 		for char_ord in range(256):
 			char_byte = chr(char_ord).encode(_BYTES_ENCODING)
 			escape_val = _GitIgnoreBasePattern.escape(char_byte)
@@ -178,6 +182,8 @@ class GitIgnoreBasePatternTest(unittest.TestCase):
 		Test escaping unicode strings.
 		"""
 		char_to_escaped = {__c: f"\\{__c}" for __c in '\\[]!*#? '}
+		char_to_escaped.update((__c, f"\\{__c}") for __c in '\t\v\f\x1c\x1d\x1e\x1f')
+		char_to_escaped['\r'] = '[\r]'
 		for char_ord in range(128):
 			char = chr(char_ord)
 			escape_val = _GitIgnoreBasePattern.escape(char)
@@ -510,3 +516,45 @@ class TrailingWsTest(unittest.TestCase):
 				pattern = factory(line)
 				self.assertIsNotNone(pattern.match_file(filename), filename)
 				self.assertIsNone(pattern.match_file('probe'))
+
+	def test_3_escape(self):
+		"""
+		Test that escaping a filename with trailing whitespace other than spaces and
+		carriage returns keeps it, so the escaped pattern still matches the file.
+		This is only needed on 1.x, which strips it from patterns. The escaped
+		patterns are confirmed with git check-ignore (v2.56.1).
+		"""
+		for factory, (name, escaped), ending in product(
+			(GitIgnoreBasicPattern, GitIgnoreSpecPattern),
+			[
+				('foo\t', 'foo\\\t'),
+				('foo\v', 'foo\\\v'),
+				('foo\f', 'foo\\\f'),
+				('foo\x1c', 'foo\\\x1c'),
+				('foo\x85', 'foo\\\x85'),
+				('foo\xa0', 'foo\\\xa0'),
+				('foo\u3000', 'foo\\\u3000'),
+				('foo\t\t', 'foo\t\\\t'),
+				('foo \t', 'foo \\\t'),
+				('foo\t ', 'foo\t\\ '),
+				('foo\r\t', 'foo\r\\\t'),
+				('foo\\\t', 'foo\\\\\\\t'),
+				('\t', '\\\t'),
+			],
+			['', '\n', '\r\n'],
+		):
+			with self.subTest(f=factory.__name__, name=name, ending=ending):
+				self.assertEqual(factory.escape(name), escaped)
+				pattern = factory(escaped + ending)
+				self.assertTrue(pattern.match_file(name))
+				self.assertIsNone(pattern.match_file(name[:-1] or 'x'))
+
+	def test_4_escape_utf8_bytes(self):
+		"""
+		Test that escaping does not split a UTF-8 character whose last byte is
+		whitespace in Latin-1.
+		"""
+		for name in ['\xe0', '\xc5', 'foo\xa0']:
+			with self.subTest(name=name):
+				raw_name = name.encode('utf8')
+				self.assertEqual(_GitIgnoreBasePattern.escape(raw_name), raw_name)
