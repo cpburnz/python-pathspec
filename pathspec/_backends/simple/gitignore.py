@@ -88,17 +88,16 @@ class SimpleGiBackend(SimplePsBackend):
 			):
 				# Pattern matched.
 				if match.match.groupdict().get(_DIR_MARK):
-					# A pattern can match both a strict ancestor of the file and the
-					# file itself. For anchored patterns there is only one match, but
-					# `**/` compiles to the unanchored `(?P<ps_d>/)`: on "a/b/" it
-					# matches at "a/" and at "b/", and `match` only returns the first.
-					is_ancestor = is_self = False
-					assert pattern.regex is not None, pattern
-					for dir_match in pattern.regex.finditer(file):
-						if dir_match.end(_DIR_MARK) < len(file):
-							is_ancestor = True
-						else:
-							is_self = True
+					is_ancestor = match.match.end(_DIR_MARK) < len(file)
+					is_self = not is_ancestor
+					# Only a trailing slash can give an ancestor match a second
+					# match on the directory itself, e.g. `**/` on "a/b/".
+					if is_ancestor and file.endswith('/'):
+						assert pattern.regex is not None, pattern
+						for dir_match in pattern.regex.finditer(file, match.match.end()):
+							if dir_match.end(_DIR_MARK) == len(file):
+								is_self = True
+								break
 
 					if is_ancestor and (dir_include is None or not is_reversed):
 						dir_include = include
