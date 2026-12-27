@@ -120,6 +120,20 @@ class HyperscanPsBackend(_Backend):
 		(:class:`RegexPattern`).
 		"""
 
+		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
+		"""
+		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
+		patterns the backend was created from.
+		"""
+
+	def __reduce__(self) -> tuple[type[HyperscanPsBackend], tuple[tuple[RegexPattern, ...]]]:
+		"""
+		Support :mod:`pickle` and :func:`copy.deepcopy`. A
+		:class:`hyperscan.Database` can be neither pickled nor copied, so recreate
+		the backend from its patterns.
+		"""
+		return (self.__class__, (self._source_patterns,))
+
 	@staticmethod
 	def _init_db(
 		db: hyperscan.Database,  # type: ignore

@@ -73,6 +73,7 @@ Bug fixes:
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
+- `PathSpec` and `GitIgnoreSpec` can be pickled and deep copied when they use the re2 or hyperscan backend.
 
 Improvements:
 
