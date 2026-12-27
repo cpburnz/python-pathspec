@@ -77,7 +77,6 @@ class SimpleGiBackend(SimplePsBackend):
 		# Resolve the ancestor directory and the file separately: a file negation
 		# only applies while no ancestor directory is excluded.
 		dir_include: Optional[bool] = None
-		dir_index: Optional[int] = None
 		file_include: Optional[bool] = None
 		file_index: Optional[int] = None
 
@@ -101,7 +100,6 @@ class SimpleGiBackend(SimplePsBackend):
 
 					if is_ancestor and (dir_include is None or not is_reversed):
 						dir_include = include
-						dir_index = index
 
 					if is_self:
 						file_include = include
@@ -125,12 +123,10 @@ class SimpleGiBackend(SimplePsBackend):
 
 		if file_include is not None:
 			return (file_include, file_index)
-		elif dir_include:
-			# An ancestor matched an exclude pattern, but the spec as a whole
-			# re-includes that ancestor, so the rule does not apply.
-			return (None, None)
 		else:
-			return (dir_include, dir_index)
+			# Only an ancestor matched, and it is not excluded. Neither an exclude
+			# nor a negation on an ancestor matches the path itself.
+			return (None, None)
 
 	def _match_ancestor(self, file: str) -> Optional[int]:
 		"""
