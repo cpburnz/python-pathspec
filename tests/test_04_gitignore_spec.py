@@ -1224,9 +1224,39 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
-		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
-		self.assertFalse(pattern.match_file('foobar'))
+		self.assertEqual(pattern.regex.pattern, f'^foo(?:(?s:.*?/)|/)?bar{_DIR_MARK_OPT}')
+		self.assertTrue(pattern.match_file('foobar'))
+		self.assertTrue(pattern.match_file('foo/bar'))
 		self.assertTrue(pattern.match_file('foosrodah/bar'))
+		self.assertTrue(pattern.match_file('foo/x/bar'))
+		self.assertFalse(pattern.match_file('fooxbar'))
+		self.assertFalse(pattern.match_file('x/foobar'))
+
+	def test_a_3_literal_prefix_globstar(self):
+		"""
+		Test literal-prefix double-asterisk globstar patterns.
+		"""
+		cases = [
+			('a**/b', ['ab', 'a/b', 'ax/b', 'a/x/b', 'ab/c'], ['axb', 'b', 'x/ab']),
+			('x/a**/b', ['x/ab', 'x/a/b', 'x/ax/b', 'x/a/x/b'], ['x/axb', 'ab']),
+			('a**/*', ['a', 'ab', 'a/b'], ['b']),
+			('a**/**', ['a', 'ab', 'a/b'], ['b']),
+			('a**/', ['a/', 'ab/', 'a/b'], ['a', 'ab']),
+			('a**/*/b', ['a/b', 'ax/b', 'a/x/b'], ['ab']),
+			('a**/**/b', ['ab', 'a/b', 'a/x/b'], ['axb']),
+			('a**/*/*', ['a/b', 'ab/c'], ['a', 'ab']),
+			('a?**/b', ['ax/b'], ['axb', 'a/x/b']),
+			('**/a**/b', ['a/b', 'x/a/b'], ['ab', 'x/ab']),
+			('a**/b**/c', ['ab/c', 'a/b/c', 'ax/bx/c'], ['abc', 'a/bc']),
+		]
+		for pattern_str, matches, non_matches in cases:
+			pattern = GitIgnoreSpecPattern(pattern_str)
+			for path in matches:
+				with self.subTest(pattern=pattern_str, path=path):
+					self.assertTrue(pattern.match_file(path))
+			for path in non_matches:
+				with self.subTest(pattern=pattern_str, path=path):
+					self.assertFalse(pattern.match_file(path))
 
 	def test_b_1_single(self):
 		"""
