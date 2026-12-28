@@ -210,12 +210,10 @@ class Re2GiBackend(Re2PsBackend):
 
 		if file_include is not None:
 			return (file_include, file_index)
-		elif dir_include:
-			# An ancestor matched an exclude pattern, but the spec as a whole
-			# re-includes that ancestor, so the rule does not apply.
-			return (None, None)
 		else:
-			return (dir_include, dir_index)
+			# Only an ancestor matched, and it is not excluded. Neither an exclude
+			# nor a negation on an ancestor matches the path itself.
+			return (None, None)
 
 	def _match_ancestor(self, file: str) -> Optional[int]:
 		"""

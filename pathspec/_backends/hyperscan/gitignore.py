@@ -243,7 +243,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		else:
 			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
-		dir_include, dir_index, file_include, file_index = self._out
+		dir_include, _dir_index, file_include, file_index = self._out
 		if check_ancestors and (dir_include is not None or file_include is not None):
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
@@ -253,12 +253,10 @@ class HyperscanGiBackend(HyperscanPsBackend):
 
 		if file_include is not None:
 			out_include, out_index = file_include, file_index
-		elif dir_include:
-			# An ancestor matched an exclude pattern, but the spec as a whole
-			# re-includes that ancestor, so the rule does not apply.
-			out_include, out_index = None, -1
 		else:
-			out_include, out_index = dir_include, dir_index
+			# Only an ancestor matched, and it is not excluded. Neither an exclude
+			# nor a negation on an ancestor matches the path itself.
+			out_include, out_index = None, -1
 
 		return (out_include, out_index if out_index != -1 else None)
 
