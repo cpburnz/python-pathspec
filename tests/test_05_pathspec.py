@@ -58,6 +58,7 @@ from .test_03_gitignore_basic import (
 	ESCAPED_SLASH_PATTERN_CASES)
 from .util import (
 	CheckResult,
+	check_files_in_threads,
 	debug_includes,
 	debug_results,
 	get_includes,
@@ -1113,6 +1114,36 @@ class PathSpecTest(PathSpecMixin, TestCase):
 			repr(spec),
 			"PathSpec(patterns=[GitIgnoreBasicPattern(pattern='*.py', include=True)], backend='simple')",
 		)
+
+	def test_07_threads(self):
+		"""
+		Test checking files from multiple threads that share the path-spec.
+		"""
+		for sub_test in self.specs_from_lines('gitignore', [
+			'*.txt',
+			'!b.txt',
+			'build/',
+			'docs/**/*.md',
+		]):
+			with sub_test() as spec:
+				files = [
+					'a.txt',
+					'b.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+					'f.bin',
+				]
+
+				expected = [spec.check_file(__file) for __file in files]
+				debug = debug_results(spec, expected)
+				self.assertEqual(get_includes(expected), {
+					'a.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+				}, debug)
+
+				for results in check_files_in_threads(spec, files):
+					self.assertEqual(results, expected, debug)
 
 
 class PathSpecIssue39Test(PathSpecMixin, TestCase):
