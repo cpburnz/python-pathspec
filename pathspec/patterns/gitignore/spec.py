@@ -9,6 +9,8 @@ fully replicate Git's handling.
 .. _`gitignore`: https://git-scm.com/docs/gitignore
 """
 
+import re
+
 from typing import (
 	Literal,
 	Optional)  # Replaced by `X | None` in 3.10.
@@ -406,6 +408,32 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
+
+		# EDGE CASE: Git treats a double-asterisk followed by a slash as a
+		# globstar when it is the first wildcard in the pattern, even when
+		# literal text precedes it in the same segment. For example,
+		# "foo**/bar" matches "foobar", "foo/bar", "foosrodah/bar", and
+		# "foo/x/bar", but not "fooxbar". A double-asterisk that is not the
+		# first wildcard (e.g., "a?**/bar" or "**/foo**/bar") is a regular
+		# asterisk, as documented.
+		literal_globstar_index = None
+		literal_globstar_prefix = ''
+		for i, seg in enumerate(pattern_segs):
+			prefix = seg.rstrip('*')
+			if (
+				i < end
+				and len(seg) - len(prefix) >= 2
+				and prefix
+				and not any(char in prefix for char in '*?[\\')
+			):
+				literal_globstar_index = i
+				literal_globstar_prefix = prefix
+				break
+			if not seg or any(char in seg for char in '*?[\\'):
+				# The first wildcard is not a literal-prefix double-asterisk.
+				break
+
+		after_literal_globstar = False
 		for i, seg in enumerate(pattern_segs):
 			if i < end and seg != '**\\':
 				# Remove a backslash escape that was paired with a slash (`\/`). Except
@@ -413,6 +441,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				seg = _strip_ending_escape(seg)
 
 			if seg == '**':
+				if after_literal_globstar and i < end:
+					# The literal-prefix globstar already consumes the slash
+					# before this segment, so "a**/**/b" is "a**/b".
+					need_slash = False
+					continue
+
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
@@ -443,10 +477,19 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 				if need_slash:
 					out_parts.append('/')
+				if i == literal_globstar_index:
+					if pattern_segs[i + 1:] in (['*'], ['**']):
+						out_parts.append(re.escape(literal_globstar_prefix) + '[^/]*')
+						out_parts.append(_DIR_MARK_CG if is_dir_pattern else _DIR_MARK_OPT)
+						break
+					out_parts.append(re.escape(literal_globstar_prefix) + '(?:(?s:.*?/)|/)?')
+					need_slash = False
+					after_literal_globstar = True
+					continue
 
 				if seg == '*':
 					# Match whole path segment.
-					out_parts.append('[^/]+')
+					out_parts.append('[^/]*' if after_literal_globstar else '[^/]+')
 
 				elif seg == '**\\' and i < end:
 					# EDGE CASE: Git does not match a root path with `**\` like it does
@@ -465,6 +508,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 					# "foo/bar", "foo/bar/baz", etc.
 					out_parts.append(_DIR_MARK_OPT)
 
+				after_literal_globstar = False
 				need_slash = True
 
 		if atomic:
