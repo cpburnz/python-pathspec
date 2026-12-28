@@ -270,6 +270,27 @@ class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
 				with sub_test() as spec:
 					self.assertFalse(spec.match_file(path), (lines, path))
 
+	def test_negated_ancestor(self):
+		# A negation that only matches an ancestor directory does not match the
+		# path itself, so no pattern decides the path. Expected results verified
+		# with git check-ignore --no-index (Git 2.39.3).
+		for lines, paths in (
+			(['!a/'], ['a/top.txt', 'a/b/file.txt']),
+			(['!a/b/'], ['a/b/file.txt']),
+			(['!a'], ['a/top.txt', 'a/b/file.txt']),
+			(['a/', '!a/'], ['a/top.txt', 'a/b/file.txt']),
+			(['a/*', '!a/b/'], ['a/b/file.txt']),
+		):
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					results = list(spec.check_files(iter(paths)))
+					self.assertEqual(
+						[(r.include, r.index) for r in results],
+						[(None, None)] * len(paths),
+						(lines, results),
+					)
+					self.assertEqual(list(spec.match_files(iter(paths))), [])
+
 	def test_ancestors_checked_once(self):
 		# Keep the ancestor walk iterative even with many re-included levels.
 		path = 'a/' * 40 + 'file.txt'
@@ -1304,13 +1325,21 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 					self.assertIsNone(result.index)
 				for path in (
 					"d/child/",
-					"d/child/file.txt",
-					"d/child/grand/deep.txt",
+					"d/child/grand/",
 				):
 					with self.subTest(negated_pattern_path=path):
 						result = spec.check_file(path)
 						self.assertFalse(result.include)
 						self.assertEqual(result.index, 0)
+				# Like Git, the negation matches the directories, not the files in them.
+				for path in (
+					"d/child/file.txt",
+					"d/child/grand/deep.txt",
+				):
+					with self.subTest(negated_pattern_path=path):
+						result = spec.check_file(path)
+						self.assertIsNone(result.include)
+						self.assertIsNone(result.index)
 
 
 class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):
