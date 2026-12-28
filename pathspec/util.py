@@ -859,6 +859,14 @@ class CheckResult(Generic[TStrPath]):
 	matched. If :data:`None`, no pattern matched.
 	"""
 
+	def __reduce__(self) -> tuple[Any, ...]:
+		"""
+		Returns how to recreate the result when it is copied or pickled
+		(:class:`tuple`). The default for a class with ``__slots__`` assigns each
+		attribute, which the frozen dataclass does not allow.
+		"""
+		return (type(self), (self.file, self.include, self.index))
+
 
 class MatchDetail(object):
 	"""

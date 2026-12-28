@@ -2,9 +2,11 @@
 This script tests utility functions.
 """
 
+import copy
 import errno
 import os
 import os.path
+import pickle
 import shutil
 import tempfile
 import unittest
@@ -30,6 +32,7 @@ import pathspec.util
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.util import (
+	CheckResult,
 	RecursivePathError,
 	check_match_file,
 	detailed_match_files,
@@ -120,6 +123,40 @@ class CheckMatchFileTest(TestCase):
 			'Y/a.txt',
 			'Y/Z/c.txt',
 		})
+
+
+class CheckResultTest(TestCase):
+	"""
+	The :class:`CheckResultTest` class tests the :class:`.CheckResult` class.
+	"""
+
+	results: ClassVar[list[CheckResult]] = [
+		CheckResult('a.txt', True, 0),
+		CheckResult(PurePath('b.bin'), None, None),
+	]
+	"""
+	*results* (:class:`list` of :class:`.CheckResult`) contains the results to
+	test.
+	"""
+
+	def test_01_copy(self):
+		"""
+		Test copying a result.
+		"""
+		for result in self.results:
+			for copy_func in (copy.copy, copy.deepcopy):
+				with self.subTest(result=result, copy_func=copy_func.__name__):
+					self.assertEqual(copy_func(result), result)
+
+	def test_02_pickle(self):
+		"""
+		Test pickling a result.
+		"""
+		for result in self.results:
+			for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+				with self.subTest(result=result, protocol=protocol):
+					data = pickle.dumps(result, protocol=protocol)
+					self.assertEqual(pickle.loads(data), result)
 
 
 class DetailedMatchFilesTest(TestCase):
