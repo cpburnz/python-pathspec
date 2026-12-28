@@ -56,7 +56,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	"""
 
 	# Change type hint.
-	_out: tuple[Optional[bool], int, Optional[bool], int]  # type: ignore[assignment]
+	_out: tuple[bool, Optional[bool], int]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -73,17 +73,16 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		"""
 		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
 
-		self._out = (None, -1, None, -1)
+		self._out = (False, None, -1)
 		"""
 		*_out* (:class:`tuple`) stores the current match:
 
-		-	*0* (:class:`bool` or :data:`None`) is the directory match include.
+		-	*0* (:class:`bool`) is whether any pattern matched, by either a directory
+			or a file pattern.
 
-		-	*1* (:class:`int`) is the directory match index.
+		-	*1* (:class:`bool` or :data:`None`) is the file match include.
 
-		-	*2* (:class:`bool` or :data:`None`) is the file match include.
-
-		-	*3* (:class:`int`) is the file match index.
+		-	*2* (:class:`int`) is the file match index.
 		"""
 
 	@override
@@ -237,14 +236,14 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1, None, -1)
+		self._out = (False, None, -1)
 		if HS_USE_VECTORED_MODE:
 			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
 		else:
 			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
 
-		dir_include, _dir_index, file_include, file_index = self._out
-		if check_ancestors and (dir_include is not None or file_include is not None):
+		is_matched, file_include, file_index = self._out
+		if check_ancestors and is_matched:
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
 			ancestor_index = self._match_ancestor(file)
@@ -252,13 +251,11 @@ class HyperscanGiBackend(HyperscanPsBackend):
 				return (True, ancestor_index)
 
 		if file_include is not None:
-			out_include, out_index = file_include, file_index
+			return (file_include, file_index)
 		else:
 			# Only an ancestor matched, and it is not excluded. Neither an exclude
 			# nor a negation on an ancestor matches the path itself.
-			out_include, out_index = None, -1
-
-		return (out_include, out_index if out_index != -1 else None)
+			return (None, None)
 
 	def _match_ancestor(self, file: str) -> Optional[int]:
 		"""
@@ -300,17 +297,15 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		expr_dat = self._expr_data[expr_id]
 
 		# WARNING: Hyperscan does not guarantee matches will be produced in order!
-		# Resolve the ancestor directory and the file separately: a file negation
-		# only applies while no ancestor directory is excluded.
-		include = expr_dat.include
+		# Only a match on the file itself decides its result here. A match on an
+		# ancestor directory only means that the ancestors have to be checked.
 		index = expr_dat.index
-		dir_include, dir_index, file_include, file_index = self._out
-		if expr_dat.is_dir_pattern:
-			# Pattern matched by a directory pattern.
-			if index > dir_index:
-				self._out = (include, index, file_include, file_index)  # type: ignore
-		elif index > file_index:
+		is_matched, file_include, file_index = self._out
+		if not expr_dat.is_dir_pattern and index > file_index:
 			# Pattern matched by a file pattern.
-			self._out = (dir_include, dir_index, include, index)  # type: ignore
+			self._out = (True, expr_dat.include, index)
+		elif not is_matched:
+			# Pattern matched by a directory pattern.
+			self._out = (True, file_include, file_index)
 
 		return None

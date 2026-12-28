@@ -175,10 +175,8 @@ class Re2GiBackend(Re2PsBackend):
 		if not match_ids:
 			return (None, None)
 
-		# Resolve the ancestor directory and the file separately: a file negation
-		# only applies while no ancestor directory is excluded.
-		dir_include: Optional[bool] = None
-		dir_index: int = -1
+		# Only a match on the file itself decides its result here. A match on an
+		# ancestor directory only means that the ancestors have to be checked.
 		file_include: Optional[bool] = None
 		file_index: int = -1
 
@@ -188,20 +186,13 @@ class Re2GiBackend(Re2PsBackend):
 
 			# WARNING: According to the documentation on `RE2::Set::Match()`, there is
 			# no guarantee matches will be produced in order!
-			include = regex_dat.include
 			index = regex_dat.index
-			if regex_dat.is_dir_pattern:
-				# Pattern matched by a directory pattern.
-				if index > dir_index:
-					dir_include = include
-					dir_index = index
-			elif index > file_index:
+			if not regex_dat.is_dir_pattern and index > file_index:
 				# Pattern matched by a file pattern.
-				file_include = include
+				file_include = regex_dat.include
 				file_index = index
 
-		assert dir_index != -1 or file_index != -1, (dir_index, file_index)
-		if check_ancestors and (dir_include is not None or file_include is not None):
+		if check_ancestors:
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
 			ancestor_index = self._match_ancestor(file)

@@ -74,9 +74,9 @@ class SimpleGiBackend(SimplePsBackend):
 		"""
 		is_reversed = self._is_reversed
 
-		# Resolve the ancestor directory and the file separately: a file negation
-		# only applies while no ancestor directory is excluded.
-		dir_include: Optional[bool] = None
+		# Only a match on the file itself decides its result here. A match on an
+		# ancestor directory only means that the ancestors have to be checked.
+		is_matched = False
 		file_include: Optional[bool] = None
 		file_index: Optional[int] = None
 
@@ -86,6 +86,7 @@ class SimpleGiBackend(SimplePsBackend):
 				and (match := pattern.match_file(file)) is not None
 			):
 				# Pattern matched.
+				is_matched = True
 				if match.match.groupdict().get(_DIR_MARK):
 					is_ancestor = match.match.end(_DIR_MARK) < len(file)
 					is_self = not is_ancestor
@@ -97,9 +98,6 @@ class SimpleGiBackend(SimplePsBackend):
 							if dir_match.end(_DIR_MARK) == len(file):
 								is_self = True
 								break
-
-					if is_ancestor and (dir_include is None or not is_reversed):
-						dir_include = include
 
 					if is_self:
 						file_include = include
@@ -114,7 +112,7 @@ class SimpleGiBackend(SimplePsBackend):
 					# ancestors are still checked separately below.
 					break
 
-		if check_ancestors and (dir_include is not None or file_include is not None):
+		if check_ancestors and is_matched:
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
 			ancestor_index = self._match_ancestor(file)
