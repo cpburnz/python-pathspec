@@ -11,7 +11,8 @@ from typing import (
 	Optional)  # Replaced by `X | None` in 3.10.
 
 from pathspec.pattern import (
-	RegexPattern)
+	RegexPattern,
+	_match_text_file)
 from pathspec.patterns.gitignore.spec import (
 	_DIR_MARK)
 from pathspec._typing import (
@@ -83,19 +84,21 @@ class SimpleGiBackend(SimplePsBackend):
 		for index, pattern in self._patterns:
 			if (
 				(include := pattern.include) is not None
-				and (match := pattern.match_file(file)) is not None
+				and (match := _match_text_file(pattern, file)) is not None
 			):
 				# Pattern matched.
 				is_matched = True
 				if match.match.groupdict().get(_DIR_MARK):
-					is_ancestor = match.match.end(_DIR_MARK) < len(file)
+					# A bytes pattern reports byte offsets, not character offsets.
+					matched_file = match.match.string
+					is_ancestor = match.match.end(_DIR_MARK) < len(matched_file)
 					is_self = not is_ancestor
 					# Only a trailing slash can give an ancestor match a second
 					# match on the directory itself, e.g. `**/` on "a/b/".
 					if is_ancestor and file.endswith('/'):
 						assert pattern.regex is not None, pattern
-						for dir_match in pattern.regex.finditer(file, match.match.end()):
-							if dir_match.end(_DIR_MARK) == len(file):
+						for dir_match in pattern.regex.finditer(matched_file, match.match.end()):
+							if dir_match.end(_DIR_MARK) == len(matched_file):
 								is_self = True
 								break
 

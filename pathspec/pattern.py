@@ -3,6 +3,7 @@ This module provides the base definition for patterns.
 """
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import (
 	Iterable,
@@ -245,3 +246,19 @@ class RegexMatchResult(object):
 	"""
 	*match* (:class:`re.Match`) is the regex match result.
 	"""
+
+
+
+def _match_text_file(pattern: Pattern, file: str) -> Optional[Any]:
+	"""
+	Match a text path against a pattern, including a binary regex supplied to a
+	spec. Keep the direct RegexPattern.match_file() type contract unchanged.
+	"""
+	if (
+		isinstance(pattern, RegexPattern)
+		and isinstance(regex := pattern.regex, re.Pattern)
+		and isinstance(regex.pattern, bytes)
+	):
+		return pattern.match_file(os.fsencode(file))
+
+	return pattern.match_file(file)

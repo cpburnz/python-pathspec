@@ -27,7 +27,8 @@ from typing import (
 	cast)
 
 from .pattern import (
-	Pattern)
+	Pattern,
+	_match_text_file)
 from ._typing import (
 	AnyStr,  # Removed in 3.18.
 	deprecated)  # Added in 3.13.
@@ -119,7 +120,7 @@ def check_match_file(
 		# Check patterns in reverse order. The first pattern that matches takes
 		# precedence.
 		for index, pattern in patterns:
-			if pattern.include is not None and pattern.match_file(file) is not None:
+			if pattern.include is not None and _match_text_file(pattern, file) is not None:
 				return pattern.include, index
 
 		return None, None
@@ -129,7 +130,7 @@ def check_match_file(
 		out_include: Optional[bool] = None
 		out_index: Optional[int] = None
 		for index, pattern in patterns:
-			if pattern.include is not None and pattern.match_file(file) is not None:
+			if pattern.include is not None and _match_text_file(pattern, file) is not None:
 				out_include = pattern.include
 				out_index = index
 
