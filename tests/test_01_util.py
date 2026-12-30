@@ -128,12 +128,11 @@ class DetailedMatchFilesTest(TestCase):
 	"""
 
 	def setUp(self):
-		# Suppress deprecation warnings from usage of deprecated functions in
-		# `detailed_match_files()`.
+		# Fail if `detailed_match_files()` uses deprecated APIs.
 		catcher = warnings.catch_warnings()
 		catcher.__enter__()
 		self.addCleanup(catcher.__exit__, None, None, None)
-		warnings.simplefilter('ignore', DeprecationWarning)
+		warnings.simplefilter('error', DeprecationWarning)
 
 	def test_negation_without_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!*.log']))
@@ -205,6 +204,13 @@ class IterTreeTest(TestCase):
 	"""
 	*no_symlink* (:class:`bool`) is whether symlinks are not supported.
 	"""
+
+	def clear_dir(self) -> None:
+		"""
+		Replace the temporary directory with a new, empty one.
+		"""
+		shutil.rmtree(self.temp_dir)
+		self.temp_dir = Path(tempfile.mkdtemp())
 
 	def make_dirs(self, dirs: Iterable[str]) -> None:
 		"""
@@ -714,6 +720,7 @@ class IterTreeTest(TestCase):
 			('Pair', [('First', 'Second'), ('Second', 'First')]),
 		]:
 			with self.subTest(case=case):
+				self.clear_dir()
 				self.make_dirs([
 					case,
 					f'{case}/Dir',
@@ -747,6 +754,7 @@ class IterTreeTest(TestCase):
 			('Pair', [('First', 'Second'), ('Second', 'First')]),
 		]:
 			with self.subTest(case=case):
+				self.clear_dir()
 				self.make_dirs([
 					case,
 					f'{case}/Dir',
@@ -1128,6 +1136,12 @@ class NormalizeFileTest(TestCase):
 		for file in ('./a.txt', '././a.txt', './././a.txt', '/././a.txt'):
 			with self.subTest(file=file):
 				self.assertEqual(normalize_file(file), 'a.txt')
+
+	def test_02_mixed_directory_prefixes(self):
+		for prefix in ('.//.///', '//././/', './././/./'):
+			with self.subTest(prefix=prefix):
+				self.assertEqual(normalize_file(prefix), '')
+				self.assertEqual(normalize_file(prefix + '.hidden/'), '.hidden/')
 
 	def test_02_repeated_prefixes_with_anchored_patterns(self):
 		for spec_class in (pathspec.PathSpec, pathspec.GitIgnoreSpec):

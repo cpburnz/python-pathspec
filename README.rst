@@ -125,6 +125,8 @@ ignored.
 Precompiled expressions from other regex libraries keep their original engine
 when using "best" or "simple". Explicit native backends reject these expressions
 because their compile options cannot be preserved when rebuilding the pattern.
+Patterns overriding ``match_file()`` also use "simple" during automatic backend
+selection and are rejected by explicit native backends.
 
 See `benchmarks_backends.md`_ for comparisons between native Python regular
 expressions and the optional backends.
@@ -150,6 +152,38 @@ the files to keep, and exclude files like *.gitignore*, you need to set
 	>>> spec = GitIgnoreSpec.from_lines([...])
 	>>> keep_files = set(spec.match_tree_files('path/to/directory', negate=True))
 	>>> ignore_files = set(spec.match_tree_files('path/to/directory'))
+
+
+2. Why does a directory-only pattern not match my directory path?
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+``match_file()`` and ``match_files()`` match the supplied paths without checking
+the filesystem. A trailing slash identifies a directory, so a pattern such as
+``build/`` matches ``build/`` and its descendants, but not the bare path
+``build``::
+
+	>>> from pathspec import GitIgnoreSpec
+	>>> spec = GitIgnoreSpec.from_lines(['build/'])
+	>>> spec.match_file('build')
+	False
+	>>> spec.match_file('build/')
+	True
+	>>> spec.match_file('build/output.txt')
+	True
+
+Append ``/`` to paths that you know are directories before passing them to these
+methods. A ``pathlib.Path`` does not preserve a trailing slash, so append it to
+the string representation instead. For paths that exist on disk,
+``pathspec.util.append_dir_sep()`` does this for you by checking whether the
+path is a directory::
+
+	>>> from pathlib import Path
+	>>> from pathspec.util import append_dir_sep
+	>>> spec.match_file(append_dir_sep(Path('build')))
+	True
+
+The entry-based methods, such as ``match_tree_entries()``, add directory markers
+automatically.
 
 
 License

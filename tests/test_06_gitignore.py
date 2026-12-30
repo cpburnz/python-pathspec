@@ -20,6 +20,8 @@ from typing import (
 from unittest import (
 	SkipTest,
 	TestCase)
+from unittest.mock import (
+	patch)
 
 from pathspec.backend import (
 	BackendNamesHint,
@@ -34,6 +36,8 @@ from pathspec.gitignore import (
 	GitIgnoreSpec)
 from pathspec.pattern import (
 	Pattern)
+from pathspec.patterns.gitignore.spec import (
+	GitIgnoreSpecPattern)
 from pathspec._typing import (
 	AnyStr)  # Removed in 3.18.
 
@@ -62,18 +66,18 @@ class SubTestContext(Protocol):
 
 class GitIgnoreSpecMixin(object):
 	"""
-	The :class:`GitIgnoreSpecMixin` class provides utility methods used by the
-	tests.
+	Provides utility methods for tests.
 	"""
 
-	def parameterize_from_lines(
+	def specs_from_lines(
 		self,
 		lines: Iterable[AnyStr],
 		sub_params: Optional[dict[str, Any]] = None,
 	) -> Iterator[SubTestContext]:
 		"""
 		Parameterize `GitIgnoreSpec.from_lines()` for each backend and configuration
-		to begin a subtest.
+		to begin a subtest. This is used to test the behavior of every backend.
+		Every backend should be tested when testing anything related to patterns.
 
 		*lines* (:class:`Iterable` of :class:`str`) yields the lines.
 
@@ -83,7 +87,7 @@ class GitIgnoreSpecMixin(object):
 		Yields each subtest context (:class:`SubTestContext`) for the
 		:class:`GitIgnoreSpec`.
 		"""
-		lines = list(lines)
+		use_lines = list(lines)
 
 		if sub_params is None:
 			sub_params = {}
@@ -165,7 +169,7 @@ class GitIgnoreSpecMixin(object):
 				with self.subTest(_label, **sub_params):
 					try:
 						spec = GitIgnoreSpec.from_lines(
-							lines,
+							use_lines,
 							backend=_backend,
 							_test_backend_factory=_backend_factory,
 						)
@@ -180,6 +184,128 @@ class GitIgnoreSpecMixin(object):
 
 			yield _sub_test
 
+	def specs_from_lines_simple(
+		self,
+		lines: Iterable[AnyStr],
+		sub_params: Optional[dict[str, Any]] = None,
+	) -> Iterator[SubTestContext]:
+		"""
+		Parameterize `GitIgnoreSpec.from_lines()` for each backend and configuration
+		to begin a subtest. This should be used to test behavior unrelated to
+		backends and patterns.
+
+		*lines* (:class:`Iterable` of :class:`str`) yields the lines.
+
+		*sub_params* (:class:`dict`) contains additional parameters for the
+		subtest.
+
+		Yields each subtest context (:class:`SubTestContext`) for the
+		:class:`GitIgnoreSpec`.
+		"""
+		use_lines = list(lines)
+
+		if sub_params is None:
+			sub_params = {}
+
+		@contextmanager
+		def _sub_test():
+			has_error = False
+			with self.subTest("simple", **sub_params):
+				try:
+					spec = GitIgnoreSpec.from_lines(use_lines, backend='simple')
+				except Exception:
+					has_error = True
+					raise
+
+				yield spec
+
+			if has_error:
+				raise Exception("Subtest failed.")
+
+		yield _sub_test
+
+
+class AncestorNegationTest(GitIgnoreSpecMixin, TestCase):
+	"""
+	Test directory negations below an excluded ancestor.
+	"""
+
+	def test_excluded_ancestor(self):
+		# Expected ignore decisions and pattern indices verified with
+		# git check-ignore --no-index (Git 2.52.0.windows.1).
+		for lines, paths in (
+			(['a/', '!a/b/'], ['a/b/file.txt', 'a/b/c/deep.txt']),
+			(['a/', '!a/b/', '!*.txt'], ['a/b/file.txt']),
+			(['a/', '!a/b/', '*.txt'], ['a/b/file.txt']),
+			(['d/**/', '!d/child/'], ['d/child/grand/deep.txt']),
+			(['a/**', '!a/b/**'], ['a/b/file.txt', 'a/b/c/deep.txt']),
+			(['a/**', '!*.txt'], ['a/b/file.txt']),
+			(['*', '!*.txt'], ['a/top.txt', 'a/b/file.txt']),
+		):
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					results = list(spec.check_files(iter(paths)))
+					self.assertEqual(
+						[(r.include, r.index) for r in results],
+						[(True, 0)] * len(paths),
+						(lines, results),
+					)
+					self.assertEqual(list(spec.match_files(iter(paths))), paths)
+					self.assertEqual(list(spec.match_files(iter(paths), negate=True)), [])
+
+	def test_reincluded_ancestors(self):
+		for lines, path in (
+			(['a/', '!a/', '!a/b/'], 'a/b/file.txt'),
+			(['a/*', '!a/b/'], 'a/b/file.txt'),
+			(['d/**/', '!d/child/'], 'd/child/top.txt'),
+			(['d/**/', '!d/child/', '!d/child/grand/'], 'd/child/grand/deep.txt'),
+			(['!a/b/'], 'a/b/file.txt'),
+			(['a/**', '!*.txt'], 'a/top.txt'),
+			(['*', '!a/', '!a/**'], 'a/b/file.txt'),
+		):
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					self.assertFalse(spec.match_file(path), (lines, path))
+
+	def test_negated_ancestor(self):
+		# A negation that only matches an ancestor directory does not match the
+		# path itself, so no pattern decides the path. Expected results verified
+		# with git check-ignore --no-index (Git 2.39.3).
+		for lines, paths in (
+			(['!a/'], ['a/top.txt', 'a/b/file.txt']),
+			(['!a/b/'], ['a/b/file.txt']),
+			(['!a'], ['a/top.txt', 'a/b/file.txt']),
+			(['a/', '!a/'], ['a/top.txt', 'a/b/file.txt']),
+			(['a/*', '!a/b/'], ['a/b/file.txt']),
+		):
+			for sub_test in self.specs_from_lines(lines):
+				with sub_test() as spec:
+					results = list(spec.check_files(iter(paths)))
+					self.assertEqual(
+						[(r.include, r.index) for r in results],
+						[(None, None)] * len(paths),
+						(lines, results),
+					)
+					self.assertEqual(list(spec.match_files(iter(paths))), [])
+
+	def test_ancestors_checked_once(self):
+		# Keep the ancestor walk iterative even with many re-included levels.
+		path = 'a/' * 40 + 'file.txt'
+		for sub_test in self.specs_from_lines(['a/', '!a/']):
+			with sub_test() as spec:
+				backend_type = type(spec._backend)
+				original = backend_type._match
+				calls = []
+
+				def counted_match(backend, file, check_ancestors):
+					calls.append((file, check_ancestors))
+					return original(backend, file, check_ancestors)
+
+				with patch.object(backend_type, '_match', counted_match):
+					self.assertFalse(spec.match_file(path))
+				self.assertLessEqual(len(calls), 41)
+				self.assertTrue(all(not check for _, check in calls[1:]))
+
 
 class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 	"""
@@ -190,25 +316,27 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test reversed args for `.from_lines()`.
 		"""
-		spec = GitIgnoreSpec.from_lines('gitignore', ['*.txt'])
 		files = {
 			'a.txt',
 			'b.bin',
 		}
+		for factory in ('gitignore', None):
+			with self.subTest(factory=factory):
+				spec = GitIgnoreSpec.from_lines(factory, ['*.txt'])
 
-		results = list(spec.check_files(files))
-		ignores = get_includes(results)
-		debug = debug_results(spec, results)
+				results = list(spec.check_files(files))
+				ignores = get_includes(results)
+				debug = debug_results(spec, results)
 
-		self.assertEqual(ignores, {
-			'a.txt',
-		}, debug)
+				self.assertEqual(ignores, {
+					'a.txt',
+				}, debug)
 
 	def test_02_dir_exclusions(self):
 		"""
 		Test directory exclusions.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.txt',
 			'!test1/',
 		]):
@@ -248,7 +376,7 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		directory precisely to decide whether to descend, so reporting "sub/" as
 		ignored silently drops every file below it.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*',
 			'!*/',
 			'!*.py',
@@ -283,7 +411,7 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test file exclusions.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.txt',
 			'!b.txt',
 		]):
@@ -316,7 +444,7 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/",
 		]):
 			with sub_test() as spec:
@@ -357,7 +485,7 @@ class GitIgnoreSpecIssue19Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/",
 		]):
 			with sub_test() as spec:
@@ -391,7 +519,7 @@ class GitIgnoreSpecIssue19Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/*",
 		]):
 			with sub_test() as spec:
@@ -425,7 +553,7 @@ class GitIgnoreSpecIssue19Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test matching files in a subdirectory of an included directory, scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"dirG/**",
 		]):
 			with sub_test() as spec:
@@ -466,7 +594,7 @@ class GitIgnoreSpecIssue39Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test excluding files in a directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.log',
 			'!important/*.log',
 			'trace.*',
@@ -506,7 +634,7 @@ class GitIgnoreSpecIssue41Test(GitIgnoreSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.yaml',
 			'!*.yaml/',
 		]):
@@ -543,7 +671,7 @@ class GitIgnoreSpecIssue41Test(GitIgnoreSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'!*.yaml/',
 			'*.yaml',
 		]):
@@ -580,7 +708,7 @@ class GitIgnoreSpecIssue41Test(GitIgnoreSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*.yaml',
 			'!dir.yaml',
 		]):
@@ -623,7 +751,7 @@ class GitIgnoreSpecIssue62Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test including all files and excluding a directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*',
 			'!product_dir/',
 		]):
@@ -653,7 +781,7 @@ class GitIgnoreSpecIssue64Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test using a double asterisk pattern.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"**",
 		]):
 			with sub_test() as spec:
@@ -685,7 +813,7 @@ class GitIgnoreSpecIssue74Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test include directory should override exclude file.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'*',  # Ignore all files by default
 			'!*/',  # but scan all directories
 			'!*.txt',  # Text files
@@ -727,7 +855,7 @@ class GitIgnoreSpecIssue81Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 81 whitelist, scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/**",
@@ -754,7 +882,7 @@ class GitIgnoreSpecIssue81Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 81 whitelist, scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/*",
@@ -781,7 +909,7 @@ class GitIgnoreSpecIssue81Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 81 whitelist, scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"*",
 			"!libfoo",
 			"!libfoo/",
@@ -812,7 +940,7 @@ class GitIgnoreSpecIssue100Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test an empty list of patterns.
 		"""
-		for sub_test in self.parameterize_from_lines([]):
+		for sub_test in self.specs_from_lines([]):
 			with sub_test() as spec:
 				files = {'foo'}
 				results = list(spec.check_files(files))
@@ -831,7 +959,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 129, a file negation under an excluded directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build",
 			"!keep.log",
 		]):
@@ -855,7 +983,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 129, a file negation under an excluded directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build/*",
 			"!keep.log",
 		]):
@@ -878,7 +1006,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test issue 129, a file negation under an excluded directory.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build/**",
 			"!keep.log",
 		]):
@@ -902,7 +1030,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		Test issue 129, a file negation naming the excluded directory, and a
 		grandparent.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build",
 			"!build/keep.log",
 			"a",
@@ -924,7 +1052,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		Test issue 129, re-inclusion that must keep working: the directory itself is
 		not excluded, or its exclusion is undone before the file negation.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build/*",
 			"!build/keep.log",
 			"log",
@@ -954,7 +1082,7 @@ class GitIgnoreSpecIssue129Test(GitIgnoreSpecMixin, TestCase):
 		Test issue 129, re-inclusion that must keep working: the directory itself is
 		not excluded, or its exclusion is undone before the file negation.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"build/**",
 			"!build/keep.log",
 			"log",
@@ -990,7 +1118,7 @@ class GitIgnoreSpecIssue134Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test a forward and reverse evaluation discrepancy.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"!**/node_modules/**",
 			"/node_modules",
 		]):
@@ -1021,7 +1149,7 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test that trailing glob-stars do not ignore parent.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"d/**",
 		]):
 			with sub_test() as spec:
@@ -1053,7 +1181,7 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 		Test that the excluded ancestor rule does not fire on an ancestor which the
 		spec itself re-includes.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			".*",
 			"!**/node_modules/**",
 		]):
@@ -1132,9 +1260,31 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 				{"top.txt", "d/"},
 				{"d/top.txt", "d/child/", "a/b/deep.txt"},
 			),
+			# A run of three or more asterisks is a globstar, so these behave like
+			# the "**" patterns above.
+			(
+				"d/***/",
+				{"d/", "d/top.txt"},
+				{"d/child/", "d/child/file.txt", "d/child/grandchild/deep.txt"},
+			),
+			(
+				"/d/****/",
+				{"d/", "d/top.txt"},
+				{"d/child/", "d/child/file.txt"},
+			),
+			(
+				"**/d/***/",
+				{"d/top.txt", "x/d/", "x/d/top.txt"},
+				{"d/child/file.txt", "x/d/child/file.txt"},
+			),
+			(
+				"a/**/***/",
+				{"a/", "a/top.txt"},
+				{"a/child/", "a/child/file.txt", "a/b/top.txt"},
+			),
 		]
 		for pattern, unignored, ignored in cases:
-			for sub_test in self.parameterize_from_lines([pattern]):
+			for sub_test in self.specs_from_lines([pattern]):
 				with sub_test() as spec:
 					with self.subTest(pattern=pattern):
 						for path in unignored:
@@ -1148,7 +1298,7 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test terminal-globstar negation with excluded ancestor directories.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"d/**/",
 			"!d/child/",
 		]):
@@ -1163,7 +1313,7 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 				# Re-including child does not re-include the excluded grand directory.
 				self.assertTrue(spec.match_file("d/child/grand/deep.txt"))
 
-		for sub_test in self.parameterize_from_lines(["!d/**/"]):
+		for sub_test in self.specs_from_lines(["!d/**/"]):
 			with sub_test() as spec:
 				# The terminal-descendant rule applies to negated patterns too.
 				for path in ("d/", "d/top.txt"):
@@ -1172,13 +1322,21 @@ class GitIgnoreSpecIssue137Test(GitIgnoreSpecMixin, TestCase):
 					self.assertIsNone(result.index)
 				for path in (
 					"d/child/",
-					"d/child/file.txt",
-					"d/child/grand/deep.txt",
+					"d/child/grand/",
 				):
 					with self.subTest(negated_pattern_path=path):
 						result = spec.check_file(path)
 						self.assertFalse(result.include)
 						self.assertEqual(result.index, 0)
+				# Like Git, the negation matches the directories, not the files in them.
+				for path in (
+					"d/child/file.txt",
+					"d/child/grand/deep.txt",
+				):
+					with self.subTest(negated_pattern_path=path):
+						result = spec.check_file(path)
+						self.assertIsNone(result.include)
+						self.assertIsNone(result.index)
 
 
 class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):
@@ -1200,7 +1358,7 @@ class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):
 			("*/target", "\n/target"),
 			("**/target", "\n/target"),
 		]:
-			for sub_test in self.parameterize_from_lines([pattern]):
+			for sub_test in self.specs_from_lines([pattern]):
 				with sub_test() as spec:
 					self.assertTrue(spec.match_file(path))
 
@@ -1220,7 +1378,7 @@ class GitIgnoreSpecIssue150Test(GitIgnoreSpecMixin, TestCase):
 			('\n', '\r\n'),
 		):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				[name + ending],
 				sub_params=dict(suffix=suffix, ending=ending),
 			):
@@ -1234,7 +1392,7 @@ class GitIgnoreSpecIssue150Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				["*", f"!{name}"],
 				sub_params=dict(suffix=suffix),
 			):
@@ -1248,7 +1406,7 @@ class GitIgnoreSpecIssue150Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				[f"{name}/"],
 				sub_params=dict(suffix=suffix),
 			):
@@ -1264,7 +1422,7 @@ class GitIgnoreSpecIssue150Test(GitIgnoreSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo/{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				[name],
 				sub_params=dict(suffix=suffix),
 			):
@@ -1286,7 +1444,7 @@ class GitIgnoreSpecGlobstarStarGlobstarTest(GitIgnoreSpecMixin, TestCase):
 		"""
 		Test that "**/*/**" leaves top-level directories and files unmatched.
 		"""
-		for sub_test in self.parameterize_from_lines(["**/*/**"]):
+		for sub_test in self.specs_from_lines(["**/*/**"]):
 			with sub_test() as spec:
 				self.assertFalse(spec.match_file("top.txt"))
 				self.assertFalse(spec.match_file("d/"))
@@ -1299,7 +1457,7 @@ class GitIgnoreSpecGlobstarStarGlobstarTest(GitIgnoreSpecMixin, TestCase):
 		Test that a negation re-includes a file below a directory which
 		"**/*/**" does not itself exclude.
 		"""
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			"**/*/**",
 			"!a/keep.txt",
 		]):
@@ -1316,7 +1474,7 @@ class EscapedSlashTest(GitIgnoreSpecMixin, TestCase):
 
 	def test_spec_matching(self):
 		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				[line],
 				sub_params=dict(line=line),
 			):
@@ -1324,7 +1482,7 @@ class EscapedSlashTest(GitIgnoreSpecMixin, TestCase):
 					self.assertEqual(set(spec.match_files(included + excluded)), set(included))
 
 	def test_negated_rule(self):
-		for sub_test in self.parameterize_from_lines([
+		for sub_test in self.specs_from_lines([
 			'a/*.txt',
 			r'!a\/keep.txt',
 		]):

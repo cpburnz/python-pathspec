@@ -4,6 +4,7 @@ This module provides common classes for the gitignore patterns.
 from __future__ import annotations
 
 import re
+import sys
 from typing import (
 	Literal,
 	Optional,  # Replaced by `X | None` in 3.10.
@@ -14,13 +15,39 @@ from pathspec.pattern import (
 from pathspec._typing import (
 	AnyStr)  # Removed in 3.18.
 
+_HAS_ATOMIC_GROUPS = sys.version_info >= (3, 11)
+"""
+Whether :mod:`re` supports atomic groups (``(?>...)``).
+"""
+
+_GLOBSTAR_LEADING = '^(?s:.+/)?'
+"""
+The regular expression for a leading double-asterisk segment.
+"""
+
+_GLOBSTAR_INNER = '(?s:/.+)?'
+"""
+The regular expression for an inner double-asterisk segment. The next part always
+begins with a slash.
+"""
+
+_GLOBSTAR_ESCAPED = '(?s:.+)'
+"""
+The regular expression for a double-asterisk segment with an escaped slash.
+"""
+
+_STAR = '[^/]*'
+"""
+The regular expression for an asterisk within a segment.
+"""
+
 _BRACKET_TOKEN_REGEX = re.compile((
-	# Range, including escaped endpoints, but not the start of a POSIX class.
-	r'(\\.|[^\\])-(?!\[:)(\\.|[^\\])'
+	# Range, including escaped endpoints.
+	r'(\\.|[^\\])-(\\.|[^\\])'
 	# Escaped character.
 	r'|\\(.)'
 	# POSIX class.
-	r'|\[:(\^?)([^:\]]*):\]'
+	r'|\[:(\^?)([^\]]*):\]'
 	# Literal characters reserved for future regex set operations.
 	r'|([-&\[|~])'
 ), re.DOTALL)
@@ -70,6 +97,121 @@ Matches three or more asterisks.
 """
 
 
+def _atomize_globstars(parts: list[str]) -> list[str]:
+	"""
+	Prevent exponential backtracking when a pattern has multiple double-asterisk
+	segments (e.g., ``a/**/b/**/c/**/d``).
+
+	This is the same as :func:`_atomize_stars`, but with whole path segments
+	instead of characters. The segments between two double-asterisks match a fixed
+	number of path segments, so only the first place where they match is needed.
+
+	*parts* (:class:`list` of :class:`str`) contains the regular expression parts.
+
+	Returns the regular expression parts (:class:`list` of :class:`str`).
+	"""
+	wildcards = (_GLOBSTAR_LEADING, _GLOBSTAR_INNER, _GLOBSTAR_ESCAPED)
+	starts = [i for i, part in enumerate(parts) if part in wildcards]
+	if len(starts) < 2:
+		return parts
+
+	blocks = []
+	for start, next_start in zip(starts, [*starts[1:], None]):
+		segs = ''.join(parts[start + 1:next_start])
+		if parts[start] != _GLOBSTAR_LEADING:
+			if not segs.startswith('/'):
+				# EDGE CASE: Double-asterisks can be next to each other when one has an
+				# escaped slash (`**\\/`).
+				return parts
+			segs = segs[1:]
+
+		if next_start is not None and parts[next_start] == _GLOBSTAR_ESCAPED:
+			# The slash before an escaped double-asterisk is its own part.
+			if not segs.endswith('/'):
+				return parts
+			segs = segs[:-1]
+
+		if next_start is not None and not segs:
+			return parts
+
+		blocks.append((parts[start], segs))
+
+	# Move the slashes so that each double-asterisk, and the segments after it,
+	# begin after a slash and end with one: `(?s:/.+)?/` is `/(?s:.+/)?`.
+	first = parts[starts[0]]
+	if first == _GLOBSTAR_LEADING:
+		out_parts = ['^']
+	elif first == _GLOBSTAR_INNER:
+		out_parts = [*parts[:starts[0]], '/']
+	else:
+		out_parts = parts[:starts[0]]
+
+	for i, (part, segs) in enumerate(blocks):
+		if i < len(blocks) - 1:
+			lead = '(?s:.+?)/' if part == _GLOBSTAR_ESCAPED else '(?s:.+?/)??'
+			out_parts.append(f"(?>{lead}{segs}/)")
+		else:
+			# The last double-asterisk still needs to backtrack.
+			lead = '(?s:.+)/' if part == _GLOBSTAR_ESCAPED else '(?s:.+/)?'
+			out_parts.append(f"{lead}{segs}")
+
+	return out_parts
+
+
+def _atomize_stars(regex: str, star_starts: list[int]) -> str:
+	"""
+	Prevent exponential backtracking when a segment has multiple asterisks (e.g.,
+	``*a*b*c``).
+
+	The text between two asterisks matches a fixed number of characters. Only the
+	first place where it matches is needed: if the rest of the pattern matches
+	after a later place, it also matches after the first one because the second
+	asterisk can match the characters in between. This means the regex never has
+	to go back to it, which is what an atomic group does. There is no asterisk
+	after the last one to do this, so it is not changed. The same technique is used
+	by :func:`fnmatch.translate`.
+
+	*regex* (:class:`str`) is the regular expression for the segment.
+
+	*star_starts* (:class:`list` of :class:`int`) contains the index of each
+	:data:`_STAR` in *regex*.
+
+	Returns the regular expression (:class:`str`).
+	"""
+	if len(star_starts) < 2:
+		return regex
+
+	out_regex = regex[:star_starts[0]]
+	for start, next_start in zip(star_starts, star_starts[1:]):
+		out_regex += f"(?>[^/]*?{regex[start + len(_STAR):next_start]})"
+
+	return out_regex + regex[star_starts[-1]:]
+
+
+def _can_backtrack_excessively(segs: list[str]) -> bool:
+	"""
+	Check whether the pattern has enough wildcards for its regular expression to
+	backtrack excessively, and :mod:`re` supports the atomic groups to prevent it.
+
+	Atomic groups make common patterns (e.g., ``*foo*``) slower. They are only worth
+	it when there are multiple wildcards which can be retried in combination.
+
+	*segs* (:class:`list` of :class:`str`) contains the pattern segments.
+
+	Returns the answer (:class:`bool`).
+	"""
+	if not _HAS_ATOMIC_GROUPS:
+		return False
+
+	# The last asterisk in a segment, and the last double-asterisk segment, do not
+	# count. Neither does a double-asterisk at the end of the pattern. Escaped
+	# asterisks do not need to be excluded because using atomic groups never changes
+	# what is matched.
+	count = max(segs[:-1].count('**') + segs[:-1].count('**\\') - 1, 0)
+	count += sum(max(seg.count('*') - 1, 0) for seg in segs if seg not in ('**', '**\\'))
+	return count >= 2
+
+
 def _collapse_star_runs(segments: list[str]) -> list[str]:
 	"""
 	Replace each pattern segment that consists only of three or more asterisks
@@ -81,6 +223,112 @@ def _collapse_star_runs(segments: list[str]) -> list[str]:
 	Returns the modified segments (:class:`list` of :class:`str`).
 	"""
 	return [_STAR_3P.sub('**', seg) for seg in segments]
+
+
+def _find_bracket_end(pattern: str, start: int) -> tuple[int, bool]:
+	"""
+	Find the closing bracket of the expression at *start*.
+
+	*pattern* (:class:`str`) is the pattern segment.
+
+	*start* (:class:`int`) is the index to start searching.
+
+	Returns a :class:`tuple` containing:
+
+	-	The index of the closing bracket (:class:`int`), or the end of *pattern* if
+		the expression is unclosed.
+
+	-	Whether a POSIX class is next to a '-' which is not the first or last member
+		of the expression (:class:`bool`), such as ``[[:digit:]-z]`` or
+		``[a-[:digit:]]``. Git accepts these, but they read like a range with a
+		POSIX class as an end point, which is invalid notation (like ``[\\d-z]`` in
+		Python's :mod:`re`).
+	"""
+	end = len(pattern)
+	index = start + 1
+	if index < end and pattern[index] in '!^':
+		index += 1
+
+	# The index of the first member of the expression.
+	first = index
+
+	# Whether the previous member can start a range. Like Git, the end of a range
+	# and a POSIX class cannot.
+	can_range = False
+
+	# Whether the next member is the end of a range. Like Git, it is always a
+	# single character, even '[', so "a-[:digit:]" is not a POSIX class.
+	in_range = False
+
+	# The index of the last literal '-' that is not the first member.
+	last_dash = -1
+
+	# Whether a POSIX class is next to a '-'.
+	class_dash = False
+
+	if index < end and pattern[index] == ']':
+		index += 1
+		can_range = True
+
+	# The index of the first ']' after the last "[:" seen. Cached so a run of "[:"
+	# that are not POSIX classes does not rescan the pattern each time. Git treats
+	# "[:" as a POSIX class only if the first ']' after it is preceded by ':'.
+	class_close = -1
+
+	while index < end and pattern[index] != ']':
+		char = pattern[index]
+		if char == '\\':
+			# Escaped character.
+			index += 2
+			can_range = not in_range
+			in_range = False
+			continue
+
+		if (
+			char == '-' and can_range
+			and index + 1 < end and pattern[index + 1] != ']'
+		):
+			# Range. The next member is the end of the range.
+			index += 1
+			can_range = False
+			in_range = True
+			continue
+
+		if pattern.startswith('[:', index):
+			if class_close < index + 2:
+				class_close = pattern.find(']', index + 2)
+				if class_close == -1:
+					return end, class_dash
+
+			if class_close > index + 2 and pattern[class_close - 1] == ':':
+				# Looks like a POSIX class.
+				if in_range or last_dash == index - 1:
+					# A '-' before the POSIX class (e.g., "[a-[:digit:]]" or
+					# "[a-c-[:digit:]]").
+					class_dash = True
+
+				if not in_range:
+					# POSIX class.
+					index = class_close + 1
+					if (
+						index + 1 < end and pattern[index] == '-'
+						and pattern[index + 1] != ']'
+					):
+						# A '-' after the POSIX class that is not the last member (e.g.,
+						# "[[:digit:]-z]").
+						class_dash = True
+
+					can_range = False
+					continue
+
+		if char == '-' and index != first:
+			last_dash = index
+
+		index += 1
+		can_range = not in_range
+		in_range = False
+
+	return min(index, end), class_dash
 
 
 def _has_ending_escape(pattern: str) -> bool:
@@ -117,25 +365,7 @@ def _split_pattern(pattern: str) -> list[str]:
 			continue
 
 		if pattern[i] == '[':
-			j = i + 1
-			if j < len(pattern) and pattern[j] in '!^':
-				j += 1
-
-			if j < len(pattern) and pattern[j] == ']':
-				j += 1
-
-			while j < len(pattern) and pattern[j] != ']':
-				if pattern[j] == '\\':
-					j += 2
-				elif pattern[j:j+2] == '[:':
-					close = pattern.find(':]', j + 2)
-					if close == -1:
-						j = len(pattern)
-						break
-					j = close + 2
-				else:
-					j += 1
-
+			j, _class_dash = _find_bracket_end(pattern, i)
 			if j < len(pattern):
 				i = j + 1
 				continue
@@ -209,7 +439,7 @@ def _strip_trailing_ws(pattern: str) -> str:
 	return pattern[:last_ws]
 
 
-def _sub_bracket_token(match: re.Match[str]) -> str:
+def _sub_bracket_token(match: re.Match[str], git: bool = False) -> str:
 	"""
 	Translate a single token matched by :data:`_BRACKET_TOKEN_REGEX`. A token can
 	be a range (groups 1 and 2), a backslash escaped character (group 3), or a
@@ -217,6 +447,9 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	operator character (group 6).
 
 	*match* (:class:`re.Match`) is the match object.
+
+	*git* (:class:`bool`) is whether to translate a reversed range (e.g., ``z-a``)
+	the way Git does. If :data:`False`, treat it as an invalid regex range.
 
 	Returns the replacement string (:class:`str`).
 	"""
@@ -226,6 +459,15 @@ def _sub_bracket_token(match: re.Match[str]) -> str:
 	if range_start is not None:
 		assert range_end is not None, match
 		range_start, range_end = range_start[-1], range_end[-1]
+		if git and range_start > range_end:
+			# EDGE CASE: Git treats a reversed range (e.g., "z-a") as only matching
+			# the start character (e.g., "z").
+			if range_start == '/':
+				# EDGE CASE: Git never matches a reversed range starting with a slash.
+				return ''
+			else:
+				return re.escape(range_start)
+
 		if range_start == '/' and range_end == '/':
 			return ''
 		elif range_start == '/':
@@ -274,7 +516,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 		pattern: Union[AnyStr, re.Pattern, None],
 		include: Optional[bool] = None,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'legacy', 'null', 'raise']] = None,
 	) -> None:
 		"""
 		Initializes the :class:`_GitIgnoreBasePattern` instance.
@@ -288,12 +530,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 		(:data:`False`), or is a null operation (:data:`None`).
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'null'`` because that is the
-		behavior of Git.
+		the pattern. Default is :data:`None` for the subclass's default.
 
-		-	``'literal'``: Most invalid notation will be treated as a literal string.
-			In cases where the gitignore documentation clearly states the pattern
-			should never match, a null-operation will be returned.
+		-	``'git'``: Handle invalid notation the same way as Git. Only supported by
+			:class:`.GitIgnoreSpecPattern`.
+
+		-	``'legacy'``: Handle invalid notation the same way as previous versions
+			of this library. Only supported by :class:`.GitIgnoreBasicPattern`.
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -331,6 +574,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 		if trailing:
 			out_string = stripped + '\\ ' * trailing
 
+		# EDGE CASE: Git strips a trailing carriage return as part of the line
+		# ending, even if it is escaped with a backslash. Put it in a bracket
+		# expression so an escaped filename that ends with one (e.g., the macOS
+		# folder icon "Icon\r") still matches that file.
+		if out_string.endswith('\r'):
+			out_string = out_string[:-1] + '[\r]'
+
 		if return_type is bytes:
 			out_bytes = out_string.encode(_BYTES_ENCODING)
 			return out_bytes  # type: ignore[return-value]
@@ -340,7 +590,8 @@ class _GitIgnoreBasePattern(RegexPattern):
 	@staticmethod
 	def _translate_segment_glob(
 		pattern: str,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['git', 'legacy', 'raise'],
+		atomic: bool = False,
 	) -> str:
 		"""
 		Translates the glob pattern to a regular expression. This is used in the
@@ -352,15 +603,22 @@ class _GitIgnoreBasePattern(RegexPattern):
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
+		-	``'git'``: Notation that Git accepts despite being invalid (e.g., a
+			reversed range) will be translated the way Git interprets it. Other
+			invalid notation will raise an exception.
+
+		-	``'legacy'``: An unclosed bracket expression will be treated as a
+			literal. Other invalid notation will raise an exception.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
-		Raises :exc:`._PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'raise'``.
+		*atomic* (:class:`bool`) is whether to use atomic groups to prevent excessive
+		backtracking (see :func:`_atomize_stars`).
 
-		Raises :exc:`._RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'raise'``.
+		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
+
+		Raises :exc:`._RangeNotationError` when an invalid range notation is found,
+		except for an unclosed bracket expression when *errors* is ``'legacy'``.
 
 		Raises :exc:`._TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -372,6 +630,7 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 		escape = False
 		regex = ''
+		star_starts: list[int] = []
 		i, end = 0, len(pattern)
 		while i < end:
 			# Get next character.
@@ -389,19 +648,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 			elif char == '*':
 				# Multi-character wildcard. Match any string (except slashes), including
-				# an empty string.
-				while i < end and pattern[i] == '*':
-					i += 1
-				regex += '[^/]*'
-
-			elif char == '*':
-				# Multi-character wildcard. Match any string (except slashes), including
 				# an empty string. Consecutive asterisks within a segment are equivalent
 				# to one. Collapse them.
 				while i < end and pattern[i] == '*':
 					i += 1
 
-				regex += '[^/]*'
+				star_starts.append(len(regex))
+				regex += _STAR
 
 			elif char == '?':
 				# Single-character wildcard. Match any single character (except a
@@ -416,34 +669,16 @@ class _GitIgnoreBasePattern(RegexPattern):
 				# - "[]-]" matches ']' and '-'.
 				# - "[!]a-]" matches any character except ']', 'a' and '-'.
 				bracket_start = i - 1
-				j = i
+				j, class_dash = _find_bracket_end(pattern, bracket_start)
 
-				# Pass bracket expression negation.
-				if j < end and (pattern[j] == '!' or pattern[j] == '^'):
-					j += 1
-
-				# Pass first closing bracket if it is at the beginning of the
-				# expression.
-				if j < end and pattern[j] == ']':
-					j += 1
-
-				# Find closing bracket. Stop once we reach the end or find it.
-				while j < end and pattern[j] != ']':
-					if pattern[j] == '\\':
-						# Skip over an escaped character so an escaped closing bracket
-						# ("\]") does not end the bracket expression.
-						j += 2
-					elif pattern[j:j+2] == '[:':
-						# Skip over a POSIX character class token ("[:name:]") so its
-						# internal closing bracket is not mistaken for the end of the whole
-						# bracket expression.
-						close = pattern.find(':]', j + 2)
-						if close == -1:
-							j = end
-							break
-						j = close + 2
-					else:
-						j += 1
+				if j < end and class_dash and errors != 'git':
+					# EDGE CASE: Git accepts a POSIX class next to a '-' (e.g.,
+					# "[[:digit:]-z]"), but it reads like a range with a POSIX class as an
+					# end point, which is invalid.
+					raise _RangeNotationError((
+						f"Invalid range notation={pattern[bracket_start:j + 1]!r} found in "
+						f"pattern={pattern!r}."
+					))
 
 				if j < end:
 					# Found end of bracket expression. Increment j to be one past the
@@ -482,17 +717,13 @@ class _GitIgnoreBasePattern(RegexPattern):
 					# not, so passing them through verbatim builds a broken regex that
 					# silently mismatches (and warns about a nested set).
 					try:
-						body = _BRACKET_TOKEN_REGEX.sub(_sub_bracket_token, pattern[i:j - 1])
+						body = _BRACKET_TOKEN_REGEX.sub(
+							lambda match: _sub_bracket_token(match, git=errors == 'git'),
+							pattern[i:j - 1],
+						)
 					except _PosixClassError:
-						if errors == 'raise':
-							# EDGE CASE: Git discards patterns with an invalid range notation
-							# or an invalid POSIX class.
-							raise
-						else:
-							# Treat the whole bracket expression as a literal.
-							regex += re.escape(pattern[bracket_start:j])
-							i = j
-							continue
+						# EDGE CASE: Git discards patterns with an invalid POSIX class.
+						raise
 
 					if is_expr_negated:
 						# Negated expressions must also exclude the path separator. Preserve
@@ -503,21 +734,27 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 					if not is_expr_negated:
 						body = body.replace('/', '')
-						if body.startswith('^'):
+						if body.startswith(('^', ':', '.', '=')):
+							# Hyperscan reads a leading ':', '.' or '=' as the start of a
+							# POSIX class ("[:a:]") or collating element ("[.a.]", "[=a=]")
+							# and rejects the regex. Escape it.
+							# - TODO: Consider moving the escaping of the leading ':', ',',
+							#   and '=' to a function in "_backends/_utils.py" because it's
+							#   backend specific.
 							body = '\\' + body
+
 						if not body:
 							raise _NeverMatchError()
 
 					expr += body + ']'
 
-					if errors == 'raise':
-						try:
-							re.compile(expr)
-						except re.error as e:  # Renamed to `re.PatternError` in 3.13.
-							raise _RangeNotationError((
-								f"Invalid range notation={pattern[i:j]!r} found in "
-								f"pattern={pattern!r}."
-							)) from e
+					try:
+						re.compile(expr)
+					except re.error as e:  # Renamed to `re.PatternError` in 3.13.
+						raise _RangeNotationError((
+							f"Invalid range notation={pattern[i:j]!r} found in "
+							f"pattern={pattern!r}."
+						)) from e
 
 					# Add regex bracket expression to regex result.
 					regex += expr
@@ -527,14 +764,14 @@ class _GitIgnoreBasePattern(RegexPattern):
 
 				else:
 					# Failed to find closing bracket.
-					if errors == 'raise':
+					if errors != 'legacy':
 						# Treat invalid range notation as an error.
 						raise _RangeNotationError((
 							f"Invalid range notation={pattern[i:j]!r} found in {pattern=!r}."
 						))
 					else:
-						# Treat opening bracket as a bracket literal instead of as an
-						# expression.
+						# EDGE CASE: Previous versions of this library treated the opening
+						# bracket as a literal instead of as an expression.
 						regex += '\\['
 
 			else:
@@ -545,6 +782,9 @@ class _GitIgnoreBasePattern(RegexPattern):
 			# Trailing backslash found. According to the gitignore docs, this "is an
 			# invalid pattern that never matches".
 			raise _TrailingBackslashError()
+
+		if atomic:
+			regex = _atomize_stars(regex, star_starts)
 
 		return regex
 

@@ -75,10 +75,9 @@ class SimpleGiBackend(SimplePsBackend):
 		"""
 		is_reversed = self._is_reversed
 
-		# Resolve the ancestor directory and the file separately: a file negation
-		# only applies while no ancestor directory is excluded.
-		dir_include: Optional[bool] = None
-		dir_index: Optional[int] = None
+		# Only a match on the file itself decides its result here. A match on an
+		# ancestor directory only means that the ancestors have to be checked.
+		is_matched = False
 		file_include: Optional[bool] = None
 		file_index: Optional[int] = None
 
@@ -92,32 +91,33 @@ class SimpleGiBackend(SimplePsBackend):
 
 			if match is not None:
 				# Pattern matched.
+				is_matched = True
 				if match.groupdict().get(_DIR_MARK):
-					# A pattern can match both a strict ancestor of the file and the
-					# file itself. For anchored patterns there is only one match, but
-					# `**/` compiles to the unanchored `(?P<ps_d>/)`: on "a/b/" it
-					# matches at "a/" and at "b/", and `match` only returns the first.
-					is_ancestor = is_self = False
-					assert pattern.regex is not None, pattern
-					for dir_match in pattern.regex.finditer(file):
-						if dir_match.end(_DIR_MARK) < len(file):
-							is_ancestor = True
-						else:
-							is_self = True
+					is_ancestor = match.end(_DIR_MARK) < len(file)
+					is_self = not is_ancestor
+					# Only a trailing slash can give an ancestor match a second
+					# match on the directory itself, e.g. `**/` on "a/b/".
+					if is_ancestor and file.endswith('/'):
+						assert pattern.regex is not None, pattern
+						for dir_match in pattern.regex.finditer(file, match.end()):
+							if dir_match.end(_DIR_MARK) == len(file):
+								is_self = True
+								break
 
-					if is_ancestor and (dir_include is None or not is_reversed):
-						dir_include = include
-						dir_index = index
-
-					if is_self and (file_include is None or not is_reversed):
+					if is_self:
 						file_include = include
 						file_index = index
-				elif file_include is None or not is_reversed:
+				else:
 					# Pattern matched by a file pattern.
 					file_include = include
 					file_index = index
 
-		if check_ancestors and (dir_include is not None or file_include is not None):
+				if is_reversed and file_include is not None:
+					# Earlier rules cannot override this path's match. Excluded
+					# ancestors are still checked separately below.
+					break
+
+		if check_ancestors and is_matched:
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
 			ancestor_index = self._match_ancestor(file)
@@ -126,12 +126,10 @@ class SimpleGiBackend(SimplePsBackend):
 
 		if file_include is not None:
 			return (file_include, file_index)
-		elif dir_include:
-			# An ancestor matched an exclude pattern, but the spec as a whole
-			# re-includes that ancestor, so the rule does not apply.
-			return (None, None)
 		else:
-			return (dir_include, dir_index)
+			# Only an ancestor matched, and it is not excluded. Neither an exclude
+			# nor a negation on an ancestor matches the path itself.
+			return (None, None)
 
 	def _match_ancestor(self, file: str) -> Optional[int]:
 		"""

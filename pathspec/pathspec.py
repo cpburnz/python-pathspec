@@ -69,8 +69,9 @@ class PathSpec(Generic[TPattern_co]):
 		Initializes the :class:`.PathSpec` instance.
 
 		*patterns* (:class:`~collections.abc.Sequence` or :class:`~collections.abc.Iterable`)
-		contains each compiled pattern (:class:`.Pattern`). If not a sequence, it
-		will be converted to a :class:`list`.
+		contains each compiled pattern (:class:`.Pattern`). A sequence is used
+		as-is, and changes to it afterward will not affect matching. Any other
+		iterable is converted to a :class:`list`.
 
 		*backend* (:class:`str` or :data:`None`) is the pattern (regular expression)
 		matching backend to use. Default is :data:`None` for "best" to use the best
@@ -107,7 +108,7 @@ class PathSpec(Generic[TPattern_co]):
 		self.patterns: Sequence[TPattern_co] = use_patterns
 		"""
 		*patterns* (:class:`~collections.abc.Sequence` of :class:`.Pattern`)
-		contains the compiled patterns.
+		contains the compiled patterns. This should not be modified.
 		"""
 
 	def __repr__(self) -> str:

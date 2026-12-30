@@ -16,7 +16,9 @@ from typing import (
 try:
 	import re2
 	re2_error = None
-except ModuleNotFoundError as e:
+except Exception as e:
+	# The library can be installed, but fail to import (e.g., it is incompatible
+	# with this version of Python). That must not prevent using other backends.
 	re2 = None  # type: ignore[assignment]
 	re2_error = e.with_traceback(None)
 	RE2_OPTIONS = None

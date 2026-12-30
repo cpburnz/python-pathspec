@@ -21,11 +21,16 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
+	_GLOBSTAR_ESCAPED,
+	_GLOBSTAR_INNER,
+	_GLOBSTAR_LEADING,
 	_GitIgnoreBasePattern,
 	_NeverMatchError,
 	_PosixClassError,
 	_RangeNotationError,
 	_TrailingBackslashError,
+	_atomize_globstars,
+	_can_backtrack_excessively,
 	_collapse_star_runs,
 	_has_ending_escape,
 	_split_pattern,
@@ -35,7 +40,7 @@ from .base import (
 _DIR_MARK = 'ps_d'
 """
 The regex group name for the directory marker. This is only used by
-:class:`GitIgnoreSpec`.
+:class:`~pathspec.GitIgnoreSpec`.
 """
 
 _DIR_MARK_CG = f'(?P<{_DIR_MARK}>/)'
@@ -97,9 +102,6 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		- The regular expression override (:class:`str` or :data:`None`).
 		"""
-		# Normalize multi-asterisk segments down to 2.
-		pattern_segs[:] = _collapse_star_runs(pattern_segs)
-
 		if not pattern_segs[0]:
 			# A pattern beginning with a slash ('/') should match relative to the root
 			# directory. Remove the empty first segment to make the pattern relative
@@ -183,7 +185,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		cls,
 		pattern: AnyStr,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['git', 'null', 'raise']] = None,
 	) -> tuple[Optional[AnyStr], Optional[bool]]:
 		"""
 		Convert the pattern into a regular expression.
@@ -192,12 +194,11 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		regular expression.
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'null'`` because that is the
-		behavior of Git.
+		the pattern. Default is :data:`None` for ``'git'``.
 
-		-	``'literal'``: Most invalid notation will be treated as a literal
-			string. In cases where the gitignore documentation clearly states the
-			pattern should never match, a null-operation will be returned.
+		-	``'git'``: Invalid notation will be handled the same way as Git. This is
+			nearly identical to ``'null'``, except reversed range (e.g., ``[z-a]``)
+			only matches its start character (e.g., ``z``).
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -228,14 +229,14 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		del pattern
 
 		if errors is None:
-			errors = 'null'
-		elif errors not in ('literal', 'null', 'raise'):
+			errors = 'git'
+		elif errors not in ('git', 'null', 'raise'):
 			raise ValueError(f"{errors=!r} is not a valid value.")
 
-		seg_errors: Literal['literal', 'raise']
+		seg_errors: Literal['git', 'raise']
 		if errors == 'null':
 			seg_errors = 'raise'
-		elif errors in ('literal', 'raise'):
+		elif errors in ('git', 'raise'):
 			seg_errors = errors
 		else:
 			assert_unreachable(f"Failed to map {errors=!r} to seg_errors.")
@@ -272,6 +273,10 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 
 		# Split pattern into segments.
 		orig_segs = _split_pattern(pattern_str)
+
+		# Collapse multi-asterisk segments down to two here because it is required
+		# to check for the terminal directory globstar before normalization.
+		orig_segs = _collapse_star_runs(orig_segs)
 
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.
@@ -360,7 +365,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 	@classmethod
 	def __translate_segments(
 		cls,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['git', 'raise'],
 		is_dir_pattern: bool,
 		pattern_segs: list[str],
 		requires_dir_descendant: bool,
@@ -371,7 +376,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
+		-	``'git'``: Notation that Git accepts despite being invalid (e.g., a
+			reversed range) will be translated the way Git interprets it. Other
+			invalid notation will raise an exception.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
@@ -385,11 +392,9 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		directory globstar must consume a descendant segment before the directory
 		marker.
 
-		Raises :exc:`._PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'literal'``.
+		Raises :exc:`._PosixClassError` when an invalid POSIX class is found.
 
-		Raises :exc:`._RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'literal'``.
+		Raises :exc:`._RangeNotationError` when an invalid range notation is found.
 
 		Raises :exc:`._TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -397,6 +402,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		Returns the regular expression parts (:class:`list` of :class:`str`).
 		"""
 		# Build regular expression from pattern.
+		atomic = _can_backtrack_excessively(pattern_segs)
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
@@ -410,12 +416,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
-					out_parts.append('^(?s:.+/)?')
+					out_parts.append(_GLOBSTAR_LEADING)
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?s:/.+)?')
+					out_parts.append(_GLOBSTAR_INNER)
 					need_slash = True
 
 				else:
@@ -442,15 +448,16 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 					# Match whole path segment.
 					out_parts.append('[^/]+')
 
-				elif seg == '**\\':
+				elif seg == '**\\' and i < end:
 					# EDGE CASE: Git does not match a root path with `**\` like it does
-					# `**`.
-					out_parts.append('(?s:.+)')
+					# `**`. A final `**\` is a trailing backslash, which is handled below
+					# as an invalid pattern.
+					out_parts.append(_GLOBSTAR_ESCAPED)
 
 				else:
 					# Match segment glob pattern.
 					# - EDGE CASE: Git discards patterns with invalid range notation.
-					out_parts.append(cls._translate_segment_glob(seg, errors))
+					out_parts.append(cls._translate_segment_glob(seg, errors, atomic))
 
 				if i == end:
 					# A pattern ending without a slash ('/') will match a file or a
@@ -459,5 +466,8 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 					out_parts.append(_DIR_MARK_OPT)
 
 				need_slash = True
+
+		if atomic:
+			out_parts = _atomize_globstars(out_parts)
 
 		return out_parts

@@ -126,6 +126,9 @@ def generate_setup_cfg() -> None:
 	output['options.packages.find'] = {
 		'include': "pathspec, pathspec.*",
 	}
+	output['options.package_data'] = {
+		'pathspec': "py.typed",
+	}
 
 	with SETUP_CFG.open('w') as fh:
 		output.write(fh)

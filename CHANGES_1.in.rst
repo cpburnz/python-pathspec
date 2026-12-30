@@ -1,27 +1,32 @@
 
-1.2.0 (TBD)
+2.0.0 (TBD)
 -----------
 
 Major changes:
 
 - TODO `Issue #116`_: Change license from MPL-2.0 to dual MIT and MPL-2.0.
+- There have been many bug fixes to handle edge-cases to more closely match git's behavior. Out of an abundance of caution, the major version has been increased to 2.
 
 API changes:
 
 - Deprecated: `pathspec.util.RecursionError` is now an alias for `pathspec.util.RecursivePathError`. Python has had a built-in named `RecursionError` since 3.4. A `from pathspec import *` or `from pathspec.util import *` will no longer shadow Python's built-in `RecursionError`.
+- Removed: `Pattern.__copy__()` because it did not do anything useful over Python's default shallow copy behavior.
 - `TreeEntry.stat` will no longer be the `os.stat_result` of the linked node when using `iter_tree_entries(follow_links=False)`.
 - Patterns no longer match file names with a trailing newline unless the pattern explicitly matches it.
+- `GitIgnoreBasicPattern` raises `GitIgnorePatternError` instead of `re.error` for invalid range notation (e.g., `[z-a]`).
+- A POSIX class next to a '-' in a gitignore bracket expression (e.g., `[[:digit:]-z]` or `[a-[:digit:]]`) is now invalid notation, like `[\d-z]` in Python's `re`. With `errors='git'`, it is still handled the same way as Git.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
-
 
 New features:
 
 - `Issue #126`_: `.iter_tree_files()` / `.iter_tree_entries()` methods now have a *subdir* parameter to allow traversing only part of the tree.
-- `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled.
+- `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled: `'git'` (default for `GitIgnoreSpecPattern`) handles them the same way as Git, `'legacy'` (default for `GitIgnoreBasicPattern`) handles them the same way as previous versions, `'null'` discards the pattern, and `'raise'` raises `GitIgnorePatternError`.
 
 Bug fixes:
 
 - Hyperscan backend no longer fails on multibyte UTF-8 characters.
+- Importing `pathspec` no longer fails when the re2 or hyperscan library is installed but fails to import. The default "best" backend uses another backend instead.
+- A range in a gitignore bracket expression can end with '[', like in Git (e.g., `[#-[:x]` is the range `#-[` followed by `:` and `x`).
 - `Pull #123`_: Ignore invalid gitignore bracket ranges for `GitIgnoreSpec`.
 - `Pull #128`_: Support POSIX character classes (e.g. `[[:alpha:]]`) in gitignore bracket expressions.
 - `Issue #129`_ / `Pull #132`_: Fix GitIgnoreSpec re-including files under an excluded directory
@@ -47,7 +52,7 @@ Bug fixes:
 - `Pull #164`_: Keep direct files included for directory-only terminal globstar patterns such as ``d/**/``.
 - `Pull #165`_: Directory negations no longer re-include descendants of an excluded ancestor.
 - `Pull #166`_: Escape literal regex set operators in gitignore bracket expressions so valid patterns compile when FutureWarning is treated as an error.
-- `Pull #167`_: - A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
+- `Pull #167`_: A gitignore pattern segment made of three or more asterisks (e.g., `***/x`) is now treated as a double-asterisk, matching Git.
 - `Pull #170`_: Match escaped internal path separators in gitignore patterns without treating them as trailing backslashes.
 - `Pull #171`_: An explicit `**/*/**` pattern no longer matches top-level directories, so a negation can re-include files below them.
 - `Pull #173`_: Strip repeated './' prefixes before matching paths.
@@ -55,7 +60,22 @@ Bug fixes:
 - `Pull #175`_: Preserve foreign compiled regex options when selecting a backend.
 - `Issue #176`_: Normalize redundant interior separators and current-directory components in matching paths, preserving original paths in matching results.
 - `Issue #177`_: Preserve slashes inside gitignore bracket expressions while excluding path separators from their matches.
-- `Pull #180`_: - Treat a negated root-only gitignore pattern (``!/``) as a no-op instead of re-including directories.
+- `Pull #180`_: Treat a negated root-only gitignore pattern (`!/`) as a no-op instead of re-including directories.
+- `Pull #182`_: Preserve subclass state when shallow-copying regular expression patterns, including subclasses without an include parameter.
+- `Pull #184`_: Preserve overridden `RegexPattern.match_file()` implementations when selecting a backend.
+- `Pull #188`_: Treat a trailing ``**\`` as an invalid gitignore pattern.
+- `Issue #192`_ / `Pull #193`_: Pattern `[z-a]` raises re.error, Git accepts the pattern.
+- `Pull #194`_: Escape a leading ':', '.' or '=' in gitignore bracket expressions.
+- `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
+- `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
+- `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`.
+- `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
+- `Pull #215`_: `GitIgnoreSpec.check_file()` and `.check_files()` no longer report a negated directory pattern as matching the files in that directory (e.g., `!a/` on `a/top.txt`).
+
+Improvements:
+
+- Mark Python 3.15 as supported.
+- `Pull #207`_: Prevent exponential backtracking with many asterisks or double-asterisks in a gitignore pattern when using the simple backend on Python 3.11+.
 
 
 .. _`Issue #116`: https://github.com/cpburnz/python-pathspec/issues/116
@@ -99,6 +119,18 @@ Bug fixes:
 .. _`Issue #177`: https://github.com/cpburnz/python-pathspec/issues/177
 .. _`Pull #180`: https://github.com/cpburnz/python-pathspec/pull/180
 .. _`Pull #181`: https://github.com/cpburnz/python-pathspec/pull/181
+.. _`Pull #182`: https://github.com/cpburnz/python-pathspec/pull/182
+.. _`Pull #184`: https://github.com/cpburnz/python-pathspec/pull/184
+.. _`Pull #188`: https://github.com/cpburnz/python-pathspec/pull/188
+.. _`Issue #192`: https://github.com/cpburnz/python-pathspec/issues/192
+.. _`Pull #193`: https://github.com/cpburnz/python-pathspec/pull/193
+.. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
+.. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
+.. _`Pull #197`: https://github.com/cpburnz/python-pathspec/pull/197
+.. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
+.. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
+.. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
+.. _`Pull #215`: https://github.com/cpburnz/python-pathspec/pull/215
 
 
 1.1.1 (2026-04-26)

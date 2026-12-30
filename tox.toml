@@ -1,4 +1,3 @@
-# Google-RE2 does not have a wheel for Python 3.15 yet.
 # Hyperscan does not have wheels for PyPy 3.9, 3.11, and 3.12.
 env_list = [
 	"py39",
@@ -106,9 +105,9 @@ install_command = ["python", "-I", "-m", "pip", "install", "--only-binary=google
 extras = ["hyperscan"]
 install_command = ["python", "-I", "-m", "pip", "install", "--only-binary=hyperscan", "{opts}", "{packages}"]
 
-#[env.py315-re2]
-#extras = ["re2"]
-#install_command = ["python", "-I", "-m", "pip", "install", "--only-binary=google-re2", "{opts}", "{packages}"]
+[env.py315-re2]
+extras = ["re2"]
+install_command = ["python", "-I", "-m", "pip", "install", "--only-binary=google-re2", "{opts}", "{packages}"]
 
 ## Compiling hyperscan fails on PyPy 3.9.
 #[env.pypy39-hyperscan]

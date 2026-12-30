@@ -19,11 +19,15 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
+	_GLOBSTAR_INNER,
+	_GLOBSTAR_LEADING,
 	_GitIgnoreBasePattern,
 	_NeverMatchError,
 	_PosixClassError,
 	_RangeNotationError,
 	_TrailingBackslashError,
+	_atomize_globstars,
+	_can_backtrack_excessively,
 	_collapse_star_runs,
 	_split_pattern,
 	_strip_ending_escape,
@@ -61,27 +65,30 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 		- The regular expression override (:class:`str` or :data:`None`).
 		"""
-		# Normalize multi-asterisk segments down to 2.
-		pattern_segs[:] = _collapse_star_runs(pattern_segs)
-
 		if not pattern_segs[0]:
 			# A pattern beginning with a slash ('/') should match relative to the root
 			# directory. Remove the empty first segment to make the pattern relative
 			# to root.
 			del pattern_segs[0]
+			is_anchored = True
+		else:
+			is_anchored = False
 
-		elif len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1]):
+		# Remove any backslash escape that was paired with a slash (`\/`). This must
+		# run after the leading-slash check so `\/a` is not treated as `/a`, and
+		# before globstar normalization so `**\/` collapses with adjacent `**`
+		# segments.
+		for i in range(len(pattern_segs) - 1):
+			pattern_segs[i] = _strip_ending_escape(pattern_segs[i])
+
+		if not is_anchored and (
+			len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1])
+		):
 			# A single segment pattern with or without a trailing slash ('/') will
 			# match any descendant path. This is equivalent to "**/{pattern}". Prepend
 			# double-asterisk segment to make pattern relative to root.
 			if pattern_segs[0] != '**':
 				pattern_segs.insert(0, '**')
-
-		else:
-			# A pattern without a beginning slash ('/') but contains at least one
-			# prepended directory (e.g., "dir/{pattern}") should match relative to the
-			# root directory. No segment modification is needed.
-			pass
 
 		if not pattern_segs:
 			# After normalization, we end up with no pattern at all. This must be
@@ -143,7 +150,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		cls,
 		pattern: AnyStr,
 		*,
-		errors: Optional[Literal['literal', 'null', 'raise']] = None,
+		errors: Optional[Literal['legacy', 'null', 'raise']] = None,
 	) -> tuple[Optional[AnyStr], Optional[bool]]:
 		"""
 		Convert the pattern into a regular expression.
@@ -152,12 +159,13 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		regular expression.
 
 		*errors* (:class:`str` :data:`None`) is how to handle invalid notation in
-		the pattern. Default is :data:`None` for ``'literal'`` because that is
-		historic behavior of this library.
+		the pattern. Default is :data:`None` for ``'legacy'``.
 
-		-	``'literal'``: Most invalid notation will be treated as a literal
-			string. In cases where the gitignore documentation clearly states the
-			pattern should never match, a null-operation will be returned.
+		-	``'legacy'``: Invalid notation will be handled the same way as previous
+			versions of this library. An unclosed bracket expression (e.g., ``[`` or
+			``[!]``) will be treated as a literal string. A bracket expression that
+			can only match a slash (e.g., ``[/]``) will result in a null-operation.
+			Other invalid notation will raise a :exc:`.GitIgnorePatternError`.
 
 		-	``'null'``: Invalid notation will result in a null-operation.
 
@@ -188,14 +196,14 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		del pattern
 
 		if errors is None:
-			errors = 'literal'
-		elif errors not in ('literal', 'null', 'raise'):
+			errors = 'legacy'
+		elif errors not in ('legacy', 'null', 'raise'):
 			raise ValueError(f"{errors=!r} is not a valid value.")
 
-		seg_errors: Literal['literal', 'raise']
+		seg_errors: Literal['legacy', 'raise']
 		if errors == 'null':
 			seg_errors = 'raise'
-		elif errors in ('literal', 'raise'):
+		elif errors in ('legacy', 'raise'):
 			seg_errors = errors
 		else:
 			assert_unreachable(f"Failed to map {errors=!r} to seg_errors.")
@@ -230,6 +238,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		# Split pattern into segments.
 		orig_segs = _split_pattern(pattern_str)
 
+		# Collapse multi-asterisk segments down to two here for consistency with the
+		# spec pattern.
+		orig_segs = _collapse_star_runs(orig_segs)
+
 		# Check whether the pattern is specifically a directory pattern before
 		# normalization.
 		is_dir_pattern = not orig_segs[-1]
@@ -262,10 +274,17 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 				regex_parts = cls.__translate_segments(
 					seg_errors, is_dir_pattern, pattern_segs,
 				)
-			except (
+			except _NeverMatchError as e:
 				# EDGE CASE: A bracket containing only slashes cannot match a path
 				# component.
-				_NeverMatchError,
+				if errors == 'raise':
+					raise GitIgnorePatternError((
+						f"Invalid git pattern: {original_pattern!r}"
+					)) from e  # GitIgnorePatternError
+				else:
+					return (None, None)
+
+			except (
 				# EDGE CASE: Git discards patterns with an invalid range notation or an
 				# invalid POSIX class.
 				_PosixClassError,
@@ -274,7 +293,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 				# never matches.
 				_TrailingBackslashError,
 			) as e:
-				if errors == 'raise':
+				if errors in ('legacy', 'raise'):
 					raise GitIgnorePatternError((
 						f"Invalid git pattern: {original_pattern!r}"
 					)) from e  # GitIgnorePatternError
@@ -301,7 +320,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 	@classmethod
 	def __translate_segments(
 		cls,
-		errors: Literal['literal', 'raise'],
+		errors: Literal['legacy', 'raise'],
 		is_dir_pattern: bool,
 		pattern_segs: list[str],
 	) -> list[str]:
@@ -311,7 +330,8 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		*errors* (:class:`str`) is how to handle invalid pattern notation in the
 		pattern:
 
-		-	``'literal'``: Invalid notation will be treated as a literal string.
+		-	``'legacy'``: An unclosed bracket expression will be treated as a
+			literal. Other invalid notation will raise an exception.
 
 		-	``'raise'``: Invalid notation will raise an exception.
 
@@ -321,11 +341,10 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		*pattern_segs* (:class:`list` of :class:`str`) contains the pattern
 		segments.
 
-		Raises :exc:`_PosixClassError` when an invalid POXIS class is found and
-		*errors* is ``'literal'``.
+		Raises :exc:`_PosixClassError` when an invalid POSIX class is found.
 
-		Raises :exc:`_RangeNotationError` when an invalid range notation is found
-		and *errors* is ``'literal'``.
+		Raises :exc:`_RangeNotationError` when an invalid range notation is found,
+		except for an unclosed bracket expression when *errors* is ``'legacy'``.
 
 		Raises :exc:`_TrailingBackslashError` when a trailing backslash is found at
 		the end of the pattern, regardless of the value of *errors*.
@@ -333,26 +352,23 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		Returns the regular expression parts (:class:`list` of :class:`str`).
 		"""
 		# Build regular expression from pattern.
+		atomic = _can_backtrack_excessively(pattern_segs)
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
-			# Remove a backslash escape that was paired with a slash (`\/`).
-			if i < end:
-				seg = _strip_ending_escape(seg)
-
 			if seg == '**':
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
 					# - NOTICE: '(?:^|/)' benchmarks slower using p15 (sm=0.9382,
 					#   hs=0.9966, re2=0.9337).
-					out_parts.append('^(?s:.+/)?')
+					out_parts.append(_GLOBSTAR_LEADING)
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?s:/.+)?')
+					out_parts.append(_GLOBSTAR_INNER)
 					need_slash = True
 
 				else:
@@ -379,9 +395,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 				else:
 					# Match segment glob pattern.
-					# - EDGE CASE: The gitignore docs defer to *fnmatch(3)* which treats
-					#   invalid range notation as a literal.
-					out_parts.append(cls._translate_segment_glob(seg, errors))
+					out_parts.append(cls._translate_segment_glob(seg, errors, atomic))
 
 				if i == end:
 					if seg == '*':
@@ -397,6 +411,9 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 						out_parts.append(r'(?:/|\Z)')
 
 				need_slash = True
+
+		if atomic:
+			out_parts = _atomize_globstars(out_parts)
 
 		return out_parts
 

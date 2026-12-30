@@ -49,7 +49,6 @@ from pathspec.pattern import (
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec._typing import (
-
 	AnyStr)  # Removed in 3.18.
 from pathspec.util import (
 	TPattern_co,
@@ -86,7 +85,7 @@ class SubTestContext(Protocol[TPattern_co]):
 
 class PathSpecMixin(object):
 	"""
-	The :class:`PathSpecMixin` class provides utility methods used by the tests.
+	Provides utility methods for tests.
 	"""
 
 	def clear_temp_dir(self) -> None:
@@ -109,7 +108,7 @@ class PathSpecMixin(object):
 		make_files(self.temp_dir, files)
 
 	@overload
-	def parameterize_from_lines(
+	def specs_from_lines(
 		self,
 		pattern_factory: Literal['gitignore'],
 		lines: Iterable[AnyStr],
@@ -118,7 +117,7 @@ class PathSpecMixin(object):
 		...
 
 	@overload
-	def parameterize_from_lines(
+	def specs_from_lines(
 		self,
 		pattern_factory: str,
 		lines: Iterable[AnyStr],
@@ -126,7 +125,7 @@ class PathSpecMixin(object):
 	) -> Iterator[SubTestContext[Pattern]]:
 		...
 
-	def parameterize_from_lines(
+	def specs_from_lines(
 		self,
 		pattern_factory: str,
 		lines: Iterable[AnyStr],
@@ -134,7 +133,8 @@ class PathSpecMixin(object):
 	) -> Iterator[SubTestContext]:
 		"""
 		Parameterize `PathSpec.from_lines()` for each backend and configuration to
-		begin a subtest.
+		begin a subtest. This is used to test the behavior of every backend. Every
+		backend should be tested when testing anything related to patterns.
 
 		*pattern_factory* (:class:`str`) is the pattern factory.
 
@@ -146,7 +146,7 @@ class PathSpecMixin(object):
 		Yields each subtest context (:class:`SubTestContext`) for the
 		:class:`PathSpec`.
 		"""
-		lines = list(lines)
+		use_lines = list(lines)
 
 		if sub_params is None:
 			sub_params = {}
@@ -230,7 +230,7 @@ class PathSpecMixin(object):
 					try:
 						spec = PathSpec.from_lines(
 							pattern_factory,
-							lines,
+							use_lines,
 							backend=_backend,
 							_test_backend_factory=_backend_factory,
 						)
@@ -244,6 +244,50 @@ class PathSpecMixin(object):
 					raise Exception("Subtest failed.")
 
 			yield _sub_test
+
+	def specs_from_lines_simple(
+		self,
+		pattern_factory: str,
+		lines: Iterable[AnyStr],
+		sub_params: Optional[dict[str, Any]] = None,
+	) -> Iterator[SubTestContext]:
+		"""
+		Parameterize `PathSpec.from_lines()` using only the simple backend to begin
+		a subtest. This should be used to test behavior unrelated to backends and
+		patterns.
+
+		*pattern_factory* (:class:`str`) is the pattern factory.
+
+		*lines* (:class:`Iterable` of :class:`str`) yields the lines.
+
+		*sub_params* (:class:`dict`) contains additional parameters for the
+		subtest.
+
+		Yields each subtest context (:class:`SubTestContext`) for the
+		:class:`PathSpec`.
+		"""
+		use_lines = list(lines)
+
+		if sub_params is None:
+			sub_params = {}
+
+		@contextmanager
+		def _sub_test():
+			self.clear_temp_dir()
+			has_error = False
+			with self.subTest("simple", **sub_params):
+				try:
+					spec = PathSpec.from_lines(pattern_factory, use_lines, backend='simple')
+				except Exception:
+					has_error = True
+					raise
+
+				yield spec
+
+			if has_error:
+				raise Exception("Subtest failed.")
+
+		yield _sub_test
 
 	def setUp(self) -> None:
 		"""
@@ -267,7 +311,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Tests that absolute paths will be properly normalized and matched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'foo',
 		]):
 			with sub_test() as spec:
@@ -298,7 +342,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Tests that absolute paths will be properly normalized and matched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'/foo',
 		]):
 			with sub_test() as spec:
@@ -327,7 +371,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test checking a single file that is included.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -341,7 +385,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test checking a single file that is excluded.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -355,7 +399,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test checking a single file that is unmatched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -370,7 +414,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		Test that checking files one at a time yields the same results as checking
 		multiples files at once.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/',
 		]):
@@ -405,7 +449,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test that checking files and matching files yield the same results.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/**',
 		]):
@@ -433,7 +477,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		Tests that paths referencing the current directory will be properly
 		normalized and matched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/',
 		]):
@@ -465,7 +509,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Tests that patterns that end with an escaped space will be treated properly.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'\\ ',
 			'abc\\ ',
 		]):
@@ -491,7 +535,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Tests that patterns that end with an escaped space will be treated properly.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'even\\\\\\\\  ',
 			'odd\\\\\\ ',
 		]):
@@ -516,7 +560,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching a single file that is included.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -529,7 +573,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching a single file that is excluded.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -546,7 +590,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test match a single file that is unmatched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			"*.txt",
 			"!test/",
 		]):
@@ -564,7 +608,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		Test that matching files one at a time yields the same results as matching
 		multiples files at once.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/',
 		]):
@@ -589,7 +633,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		Tests that paths referencing the current directory will be properly
 		normalized and matched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/',
 		]):
@@ -617,7 +661,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Tests that Windows paths will be properly normalized and matched.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!test1/',
 		]):
@@ -830,7 +874,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test spec length.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'foo',
 			'bar',
 		]):
@@ -841,7 +885,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching files collectively.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!b.txt',
 		]):
@@ -876,7 +920,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		Directory-only patterns match directory entries without changing paths.
 		"""
 		lines = ['build/', '!keep/build/']
-		for sub_test in self.parameterize_from_lines('gitignore', lines):
+		for sub_test in self.specs_from_lines('gitignore', lines):
 			with sub_test() as spec:
 				self.make_dirs([
 					'build',
@@ -935,7 +979,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching files individually.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!b.txt',
 		]):
@@ -963,7 +1007,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching files collectively.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!b.txt',
 		]):
@@ -991,7 +1035,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching a file tree.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!b.txt',
 		]):
@@ -1028,7 +1072,7 @@ class PathSpecTest(PathSpecMixin, TestCase):
 		"""
 		Test matching a file tree.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.txt',
 			'!b.txt',
 		]):
@@ -1081,7 +1125,7 @@ class PathSpecIssue39Test(PathSpecMixin, TestCase):
 		"""
 		Test excluding files in a directory.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.log',
 			'!important/*.log',
 			'trace.*',
@@ -1122,7 +1166,7 @@ class PathSpecIssue41Test(PathSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.yaml',
 			'!*.yaml/',
 		]):
@@ -1159,7 +1203,7 @@ class PathSpecIssue41Test(PathSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'!*.yaml/',
 			'*.yaml',
 		]):
@@ -1195,7 +1239,7 @@ class PathSpecIssue41Test(PathSpecMixin, TestCase):
 		Test including a file and excluding a directory with the same name pattern,
 		scenario C.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*.yaml',
 			'!dir.yaml',
 		]):
@@ -1238,7 +1282,7 @@ class PathSpecIssue62Test(PathSpecMixin, TestCase):
 		"""
 		Test including all files and excluding a directory.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'*',
 			'!product_dir/',
 		]):
@@ -1267,7 +1311,7 @@ class PathSpecIssue80Test(PathSpecMixin, TestCase):
 		"""
 		Test negating patterns, scenario A.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'build',
 			'*.log',
 			'.*',
@@ -1298,7 +1342,7 @@ class PathSpecIssue80Test(PathSpecMixin, TestCase):
 		"""
 		Test negating patterns, scenario B.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'build',
 			'*.log',
 			'.*',
@@ -1332,7 +1376,7 @@ class PathSpecIssue100Test(PathSpecMixin, TestCase):
 		"""
 		Test an empty list of patterns.
 		"""
-		for sub_test in self.parameterize_from_lines('gitignore', []):
+		for sub_test in self.specs_from_lines('gitignore', []):
 			with sub_test() as spec:
 				files = {'foo'}
 				results = list(spec.check_files(files))
@@ -1356,7 +1400,7 @@ class PathSpecIssue150Test(PathSpecMixin, TestCase):
 			('\n', '\r\n'),
 		):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				'gitignore',
 				[name + ending],
 				sub_params=dict(suffix=suffix, ending=ending),
@@ -1371,7 +1415,7 @@ class PathSpecIssue150Test(PathSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				'gitignore',
 				["*", f"!{name}"],
 				sub_params=dict(suffix=suffix),
@@ -1386,7 +1430,7 @@ class PathSpecIssue150Test(PathSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				'gitignore',
 				[f"{name}/"],
 				sub_params=dict(suffix=suffix),
@@ -1403,7 +1447,7 @@ class PathSpecIssue150Test(PathSpecMixin, TestCase):
 		"""
 		for suffix in ('\t', '\xa0', '\u2003'):
 			name = f"foo/{suffix}"
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				'gitignore',
 				[name],
 				sub_params=dict(suffix=suffix),
@@ -1477,7 +1521,7 @@ class EscapedSlashTest(PathSpecMixin, TestCase):
 
 	def test_spec_matching(self):
 		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:
-			for sub_test in self.parameterize_from_lines(
+			for sub_test in self.specs_from_lines(
 				'gitignore',
 				[line],
 				sub_params=dict(line=line),
@@ -1486,7 +1530,7 @@ class EscapedSlashTest(PathSpecMixin, TestCase):
 					self.assertEqual(set(spec.match_files(included + excluded)), set(included))
 
 	def test_negated_rule(self):
-		for sub_test in self.parameterize_from_lines('gitignore', [
+		for sub_test in self.specs_from_lines('gitignore', [
 			'a/*.txt',
 			r'!a\/keep.txt',
 		]):

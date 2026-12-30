@@ -13,12 +13,14 @@ from typing import (
 try:
 	import hyperscan
 	hyperscan_error = None
-except ModuleNotFoundError as e:
+except Exception as e:
+	# The library can be installed, but fail to import (e.g., it is incompatible
+	# with this version of Python). That must not prevent using other backends.
 	hyperscan = None  # type: ignore[assignment]
 	hyperscan_error = e.with_traceback(None)
 
-hyperscan_error: Optional[ModuleNotFoundError]  # type: ignore[no-redef]
+hyperscan_error: Optional[Exception]  # type: ignore[no-redef]
 """
-*hyperscan_error* (:class:`ModuleNotFoundError` or :data:`None`) is the
-hyperscan import error.
+*hyperscan_error* (:class:`Exception` or :data:`None`) is the hyperscan import
+error.
 """

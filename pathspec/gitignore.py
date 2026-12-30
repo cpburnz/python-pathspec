@@ -12,10 +12,8 @@ from collections.abc import (
 	Sequence)
 from typing import (
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
-	Optional,  # Replaced by `X | None` in 3.10.
 	TypeVar,
 	Union,  # Replaced by `X | Y` in 3.10.
-	cast,
 	overload)
 
 from pathspec.backend import (
@@ -121,7 +119,10 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 
 		Returns the :class:`GitIgnoreSpec` instance.
 		"""
-		if (isinstance(lines, (str, bytes)) or callable(lines)) and _is_iterable(pattern_factory):
+		if (
+			(lines is None or isinstance(lines, (str, bytes)) or callable(lines))
+			and _is_iterable(pattern_factory)
+		):
 			# Support reversed order of arguments from PathSpec.
 			pattern_factory, lines = lines, pattern_factory  # type: ignore
 
