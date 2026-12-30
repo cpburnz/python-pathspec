@@ -225,6 +225,34 @@ def _collapse_star_runs(segments: list[str]) -> list[str]:
 	return [_STAR_3P.sub('**', seg) for seg in segments]
 
 
+_LITERAL_TRAILING_GLOBSTAR = re.compile(r'([^*?\[\\]+)\*\*+$')
+"""
+Matches a segment consisting of literal characters followed by two or more
+asterisks (e.g., ``foo**``).
+"""
+
+
+def _literal_trailing_globstar_prefix(segment: str) -> Optional[str]:
+	"""
+	Return the literal prefix of a segment ending in two or more asterisks.
+
+	Git treats a trailing run of asterisks after a literal prefix as a
+	globstar when a slash follows it, even though the asterisks do not span
+	a whole segment: ``foo**/bar`` matches ``foobar``, ``foo/bar``, and
+	``foo/x/bar``. A segment containing any other wildcard or escape (e.g.,
+	``foo?**/bar`` or ``\\foo**/bar``) is not treated this way.
+
+	*segment* (:class:`str`) is the pattern segment.
+
+	Returns the literal prefix (:class:`str`), or :data:`None` if the segment
+	does not have this form.
+	"""
+	match = _LITERAL_TRAILING_GLOBSTAR.match(segment)
+	if match is None:
+		return None
+	return match.group(1)
+
+
 def _find_bracket_end(pattern: str, start: int) -> tuple[int, bool]:
 	"""
 	Find the closing bracket of the expression at *start*.
