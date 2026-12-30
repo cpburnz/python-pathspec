@@ -2,6 +2,7 @@
 
 import re
 import unittest
+from importlib import import_module
 from unittest.mock import patch
 
 from pathspec import GitIgnoreSpec, PathSpec, RegexPattern
@@ -45,6 +46,25 @@ class CustomRegexMatchingTest(unittest.TestCase):
 							)
 							self.assertEqual(spec.check_file('public/tool.py').index, 0)
 							self.assertFalse(spec.match_file('private/secret.py'))
+
+	def test_automatic_backend_preserves_unsupported_syntax(self):
+		for backend in ('re2', 'hyperscan'):
+			for spec_class in SPEC_CLASSES:
+				with self.subTest(backend=backend, spec_class=spec_class):
+					require_backend(backend)
+					patterns = [
+						RegexPattern(re.compile(r'.*\.py$'), include=True),
+						RegexPattern(re.compile(r'(?=private/).*'), include=False),
+					]
+					with patch('pathspec._backends.agg._BEST_BACKEND', backend):
+						spec = spec_class(patterns)
+					self.assertEqual(
+						list(spec.match_files(['public/tool.py', 'private/secret.py'])),
+						['public/tool.py'],
+					)
+					self.assertEqual(spec.check_file('private/secret.py').index, 1)
+					with self.assertRaises(import_module(backend).error):
+						spec_class(patterns, backend=backend)
 
 	def test_explicit_native_backend_rejects_override(self):
 		for backend in ('re2', 'hyperscan'):
