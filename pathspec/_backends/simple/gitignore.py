@@ -5,6 +5,7 @@ WARNING: The *pathspec._backends.simple* package is not part of the public API.
 Its contents and structure are likely to change.
 """
 
+import re
 from collections.abc import (
 	Sequence)
 from typing import (
@@ -80,21 +81,25 @@ class SimpleGiBackend(SimplePsBackend):
 		file_include: Optional[bool] = None
 		file_index: Optional[int] = None
 
-		for index, pattern in self._patterns:
-			if (
-				(include := pattern.include) is not None
-				and (match := pattern.match_file(file)) is not None
-			):
+		for index, include, regex, pattern in self._tests:
+			if regex is not None:
+				match = regex.search(file)
+			elif (result := pattern.match_file(file)) is not None:
+				match = result.match
+			else:
+				match = None
+
+			if match is not None:
 				# Pattern matched.
 				is_matched = True
-				if match.match.groupdict().get(_DIR_MARK):
-					is_ancestor = match.match.end(_DIR_MARK) < len(file)
+				if match.groupdict().get(_DIR_MARK):
+					is_ancestor = match.end(_DIR_MARK) < len(file)
 					is_self = not is_ancestor
 					# Only a trailing slash can give an ancestor match a second
 					# match on the directory itself, e.g. `**/` on "a/b/".
 					if is_ancestor and file.endswith('/'):
 						assert pattern.regex is not None, pattern
-						for dir_match in pattern.regex.finditer(file, match.match.end()):
+						for dir_match in pattern.regex.finditer(file, match.end()):
 							if dir_match.end(_DIR_MARK) == len(file):
 								is_self = True
 								break
