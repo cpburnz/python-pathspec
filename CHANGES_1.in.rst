@@ -60,6 +60,7 @@ Bug fixes:
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`. Other trailing whitespace (e.g., a tab) is now escaped too.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
+- `Pull #220`_: Allow `CheckResult` to be copied and pickled.
 
 Improvements:
 
@@ -106,6 +107,7 @@ Improvements:
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
+.. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220
 
 
 1.1.1 (2026-04-26)
