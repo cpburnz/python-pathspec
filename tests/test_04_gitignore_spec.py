@@ -55,6 +55,29 @@ ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
 Escaped slash test cases.
 """
 
+LITERAL_TRAILING_GLOBSTAR_CASES: list[tuple[str, list[str], list[str]]] = [
+	# Git treats asterisks after a literal prefix as a globstar when a slash
+	# follows, verified with `git check-ignore` (git 2.43.0).
+	('foo**/bar', ['foobar', 'foo/bar', 'foo/x/bar', 'foox/bar', 'foobar/child'],
+		['foo', 'fooxbar', 'x/foo/bar', 'foo/x/baz']),
+	('foo***/bar', ['foobar', 'foo/x/bar'], ['fooxbar']),
+	('x/foo**/bar', ['x/foobar', 'x/foo/x/bar'], ['foobar', 'x/foo/x/baz']),
+	('foo**/**/bar', ['foobar', 'foo/bar', 'foo/x/bar'], ['fooxbar']),
+	('foo**/**', ['foo', 'foobar', 'foo/bar'], ['x/foo', 'fo']),
+	('foo**/*', ['foo', 'foobar', 'foo/x'], ['x/foo']),
+	# Only the first globstar in a pattern behaves this way.
+	('**/foo**/bar', ['foo/bar', 'x/foo/bar', 'foox/bar'],
+		['foobar', 'x/foobar', 'x/foo/x/bar']),
+	('foo**/bar**/baz', ['foobar/baz', 'foo/bar/baz', 'foox/bar/baz'],
+		['foobarbaz', 'foo/barbaz']),
+	# A segment with another wildcard or escape is not a literal prefix.
+	('foo?**/bar', ['foox/bar'], ['foobar', 'foox/x/bar']),
+	(r'\foo**/bar', ['foo/bar', 'foox/bar'], ['foobar', 'foo/x/bar']),
+]
+"""
+Literal trailing globstar test cases.
+"""
+
 
 class EscapedSlashTest(TestCase):
 	"""
@@ -112,6 +135,15 @@ class EscapedSlashTest(TestCase):
 							path,
 						)
 
+
+	def test_literal_trailing_globstar(self):
+		for line, matches, non_matches in LITERAL_TRAILING_GLOBSTAR_CASES:
+			with self.subTest(line=line):
+				pattern = GitIgnoreSpecPattern(line)
+				for path in matches:
+					self.assertIsNotNone(pattern.match_file(path), path)
+				for path in non_matches:
+					self.assertIsNone(pattern.match_file(path), path)
 
 class GitIgnoreSpecPatternTest(TestCase):
 	"""
@@ -1224,8 +1256,11 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
-		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
-		self.assertFalse(pattern.match_file('foobar'))
+		# Git treats the trailing asterisks as a globstar here, so this also
+		# matches "foobar" and "foo/x/bar" (verified with `git check-ignore`).
+		self.assertEqual(pattern.regex.pattern, f'^foo(?s:.*?/)?bar{_DIR_MARK_OPT}')
+		self.assertTrue(pattern.match_file('foobar'))
+		self.assertTrue(pattern.match_file('foo/x/bar'))
 		self.assertTrue(pattern.match_file('foosrodah/bar'))
 
 	def test_b_1_single(self):
