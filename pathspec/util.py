@@ -828,6 +828,8 @@ class RecursivePathError(Exception):
 		return self.args[2]
 
 
+# TODO: When Python 3.10 is the minimum version, add `slots=True`, and remove
+# `__slots__` and `__reduce__`.
 @dataclass(frozen=True)
 class CheckResult(Generic[TStrPath]):
 	"""
@@ -859,11 +861,11 @@ class CheckResult(Generic[TStrPath]):
 	matched. If :data:`None`, no pattern matched.
 	"""
 
+	# NOTICE: This is required to support pickling because `__slots__` breaks it.
 	def __reduce__(self) -> tuple[Any, ...]:
 		"""
 		Returns how to recreate the result when it is copied or pickled
-		(:class:`tuple`). The default for a class with ``__slots__`` assigns each
-		attribute, which the frozen dataclass does not allow.
+		(:class:`tuple`).
 		"""
 		return (type(self), (self.file, self.include, self.index))
 
