@@ -5,7 +5,6 @@ WARNING: The *pathspec._backends.simple* package is not part of the public API.
 Its contents and structure are likely to change.
 """
 
-import platform
 import re
 from collections.abc import (
 	Sequence)
@@ -22,13 +21,6 @@ from pathspec._typing import (
 
 from .._utils import (
 	enumerate_patterns)
-
-_USE_REGEX = platform.python_implementation() != 'PyPy'
-"""
-*_USE_REGEX* (:class:`bool`) is whether to test a pattern with its regex
-directly. It is faster on CPython, but not on PyPy, where the JIT already
-removes the cost of :meth:`.RegexPattern.match_file`.
-"""
 
 
 class SimplePsBackend(_Backend):
@@ -57,37 +49,26 @@ class SimplePsBackend(_Backend):
 		(:data:`True`), or reverse the order (:data:`True`).
 		"""
 
+		prepared_patterns = [
+			(index, pattern.include, _get_direct_regex(pattern), pattern)
+			for index, pattern in enumerate_patterns(
+				patterns, filter=not no_filter, reverse=not no_reverse,
+			)
+		]
+
 		self._is_reversed: bool = not no_reverse
 		"""
 		*_is_reversed* (:class:`bool`) is whether to the pattern order was reversed.
 		"""
 
-		self._patterns: list[tuple[int, Pattern]] = enumerate_patterns(
-			patterns, filter=not no_filter, reverse=not no_reverse,
-		)
+		self._patterns: list[
+			tuple[int, Optional[bool], Optional[re.Pattern], Pattern]
+		] = prepared_patterns
 		"""
-		*_patterns* (:class:`list` of :class:`tuple`) contains the enumerated
-		patterns.
-		"""
-
-		self._tests: list[tuple[int, bool, Optional[re.Pattern], Pattern]] = [
-			(index, pattern.include, (
-				pattern.regex
-				if _USE_REGEX
-				and type(pattern).match_file is RegexPattern.match_file
-				and type(pattern.regex) is re.Pattern
-				else None
-			), pattern)
-			for index, pattern in self._patterns
-			if pattern.include is not None
-		]
-		"""
-		*_tests* (:class:`list` of :class:`tuple`) contains the index, include,
-		regex, and pattern of each pattern with an include. The regex is set when
-		the pattern uses :meth:`.RegexPattern.match_file` with a :class:`re.Pattern`.
-		Then the file is tested with the regex search, which gives the same result
-		without creating a :class:`.RegexMatchResult`. Otherwise, the regex is
-		:data:`None` and the file is tested with :meth:`.Pattern.match_file`.
+		*_patterns* (:class:`list` of :class:`tuple`) contains the index, include,
+		regex, and pattern of each enumerated pattern. When the regex is set, it is
+		searched directly to avoid creating a :class:`.RegexMatchResult`. When it is
+		:data:`None`, :meth:`.Pattern.match_file` must be used.
 		"""
 
 	@override
@@ -101,11 +82,10 @@ class SimplePsBackend(_Backend):
 		or :data:`None`), and the index of the last matched pattern (:class:`int` or
 		:data:`None`).
 		"""
-		tests = self._tests
 		if self._is_reversed:
 			# The first pattern that matches takes precedence.
-			for index, include, regex, pattern in tests:
-				if (
+			for index, include, regex, pattern in self._patterns:
+				if include is not None and (
 					regex.search(file) if regex is not None else pattern.match_file(file)
 				) is not None:
 					return (include, index)
@@ -115,11 +95,36 @@ class SimplePsBackend(_Backend):
 		# The last pattern that matches takes precedence.
 		out_include: Optional[bool] = None
 		out_index: Optional[int] = None
-		for index, include, regex, pattern in tests:
-			if (
+		for index, include, regex, pattern in self._patterns:
+			if include is not None and (
 				regex.search(file) if regex is not None else pattern.match_file(file)
 			) is not None:
 				out_include = include
 				out_index = index
 
 		return (out_include, out_index)
+
+
+def _get_direct_regex(pattern: Pattern) -> Optional[re.Pattern]:
+	"""
+	Get the regex which can be searched in place of calling the pattern's
+	:meth:`~.Pattern.match_file`.
+
+	*pattern* (:class:`.Pattern`) is the pattern.
+
+	Returns the regex (:class:`re.Pattern`) if searching it gives the same result;
+	otherwise, :data:`None`.
+	"""
+	if not isinstance(pattern, RegexPattern):
+		return None
+
+	match_file = pattern.match_file
+	if (
+		getattr(match_file, '__func__', None) is not RegexPattern.match_file
+		or getattr(match_file, '__self__', None) is not pattern
+	):
+		# Searching the regex would bypass a custom matching implementation.
+		return None
+
+	regex = pattern.regex
+	return regex if isinstance(regex, re.Pattern) else None

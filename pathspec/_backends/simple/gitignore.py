@@ -29,7 +29,7 @@ class SimpleGiBackend(SimplePsBackend):
 	"""
 
 	# Change type hint.
-	_patterns: list[tuple[int, RegexPattern]]  # type: ignore[assignment]
+	_patterns: list[tuple[int, Optional[bool], Optional[re.Pattern], RegexPattern]]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -81,8 +81,10 @@ class SimpleGiBackend(SimplePsBackend):
 		file_include: Optional[bool] = None
 		file_index: Optional[int] = None
 
-		for index, include, regex, pattern in self._tests:
-			if regex is not None:
+		for index, include, regex, pattern in self._patterns:
+			if include is None:
+				continue
+			elif regex is not None:
 				match = regex.search(file)
 			elif (result := pattern.match_file(file)) is not None:
 				match = result.match
