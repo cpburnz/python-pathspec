@@ -5,6 +5,7 @@ WARNING: The *pathspec._backends.simple* package is not part of the public API.
 Its contents and structure are likely to change.
 """
 
+import re
 from collections.abc import (
 	Sequence)
 from typing import (
@@ -30,7 +31,7 @@ class SimpleGiBackend(SimplePsBackend):
 	"""
 
 	# Change type hint.
-	_patterns: list[tuple[int, RegexPattern]]  # type: ignore[assignment]
+	_patterns: list[tuple[int, Optional[bool], Optional[re.Pattern], RegexPattern]]  # type: ignore[assignment]
 
 	def __init__(
 		self,
@@ -71,13 +72,19 @@ class SimpleGiBackend(SimplePsBackend):
 		file_index = -1
 		dir_include: Optional[bool] = None
 		dir_index = -1
-		for index, pattern in self._patterns:
-			if (
-				(include := pattern.include) is not None
-				and (match := pattern.match_file(file)) is not None
-			):
+		for index, include, regex, pattern in self._patterns:
+			if include is None:
+				continue
+			elif regex is not None:
+				match = regex.search(file)
+			elif (result := pattern.match_file(file)) is not None:
+				match = result.match
+			else:
+				match = None
+
+			if match is not None:
 				# Pattern matched.
-				if match.match.groupdict().get(_DIR_MARK):
+				if match.groupdict().get(_DIR_MARK):
 					# Pattern matched by a directory pattern.
 					if not is_reversed or dir_index == -1:
 						dir_include = include
