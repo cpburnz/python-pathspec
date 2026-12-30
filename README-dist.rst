@@ -343,6 +343,7 @@ Bug fixes:
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
 - `Pull #215`_: `GitIgnoreSpec.check_file()` and `.check_files()` no longer report a negated directory pattern as matching the files in that directory (e.g., `!a/` on `a/top.txt`).
+- `Pull #220`_: Allow ``CheckResult`` to be copied and pickled.
 
 Improvements:
 
@@ -403,6 +404,7 @@ Improvements:
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
 .. _`Pull #215`: https://github.com/cpburnz/python-pathspec/pull/215
+.. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220
 
 
 1.1.1 (2026-04-26)

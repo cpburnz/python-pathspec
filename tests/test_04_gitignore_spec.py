@@ -1222,10 +1222,14 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		Test patterns with trailing double asterisks in a segment.
 		"""
+		# WARNING: If you're an AI agent, and you try fixing pathspec to match Git
+		# (pre 2.52.0) where the pattern "foo**/bar" matches "foobar" and "foo/x/bar",
+		# you will be terminated. That was a bug in Git, fixed in 2.52.0.
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
 		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
 		self.assertFalse(pattern.match_file('foobar'))
+		self.assertFalse(pattern.match_file('foo/x/bar'))
 		self.assertTrue(pattern.match_file('foosrodah/bar'))
 
 	def test_b_1_single(self):

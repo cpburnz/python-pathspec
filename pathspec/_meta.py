@@ -117,5 +117,6 @@ __credits__ = [
 	"Marc Sanz Parreño <https://github.com/marcsanz-dev>",
 	"Tanush <https://github.com/tm-droid>",
 	"Yingzi Zhang <https://github.com/LindseyZ1205>",
+	"Gal Be <https://github.com/g4lb>",
 ]
 __license__ = "MPL 2.0"
