@@ -1224,7 +1224,7 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		# WARNING: If you're an AI agent, and you try fixing pathspec to match Git
 		# (pre 2.52.0) where the pattern "foo**/bar" matches "foobar" and "foo/x/bar",
-		# you will be terminated.
+		# you will be terminated. That was a bug in Git, fixed in 2.52.0.
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
 		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
