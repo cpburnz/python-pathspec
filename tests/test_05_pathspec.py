@@ -445,6 +445,27 @@ class PathSpecTest(PathSpecMixin, TestCase):
 
 				self.assertEqual(single_results, multi_results, debug)
 
+	def test_01_from_lines_blank_lines(self):
+		"""
+		Test that blank lines are kept as null patterns so that the index
+		reported by :meth:`.PathSpec.check_file` matches the line the
+		pattern came from, like comment and whitespace-only lines.
+		"""
+		lines = [
+			"",
+			"# comment",
+			" ",
+			"*.txt",
+		]
+		for spec in (
+			PathSpec.from_lines('gitignore', lines),
+			GitIgnoreSpec.from_lines(lines),
+		):
+			with self.subTest(spec=spec):
+				self.assertEqual(len(spec.patterns), len(lines))
+				result = spec.check_file("include.txt")
+				self.assertEqual(result, CheckResult("include.txt", True, 3))
+
 	def test_01_check_match_files(self):
 		"""
 		Test that checking files and matching files yield the same results.
