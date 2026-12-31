@@ -12,8 +12,8 @@ from typing import (
 	cast)
 
 from pathspec.backend import (
-	BackendNamesHint,
-	_Backend)
+	Backend,
+	BackendNamesHint)
 from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
@@ -54,7 +54,7 @@ else:
 def make_gitignore_backend(
 	name: BackendNamesHint,
 	patterns: Sequence[Pattern],
-) -> _Backend:
+) -> Backend:
 	"""
 	Create the specified backend with the supplied patterns for
 	:class:`~pathspec.gitignore.GitIgnoreSpec`.
@@ -64,7 +64,7 @@ def make_gitignore_backend(
 	*patterns* (:class:`.Sequence` of :class:`.Pattern`) contains the compiled
 	patterns.
 
-	Returns the backend (:class:`._Backend`).
+	Returns the backend (:class:`.Backend`).
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND
@@ -86,7 +86,7 @@ def make_gitignore_backend(
 def make_pathspec_backend(
 	name: BackendNamesHint,
 	patterns: Sequence[Pattern],
-) -> _Backend:
+) -> Backend:
 	"""
 	Create the specified backend with the supplied patterns for
 	:class:`~pathspec.pathspec.PathSpec`.
@@ -96,7 +96,7 @@ def make_pathspec_backend(
 	*patterns* (:class:`.Sequence` of :class:`Pattern`) contains the compiled
 	patterns.
 
-	Returns the backend (:class:`._Backend`).
+	Returns the backend (:class:`.Backend`).
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND

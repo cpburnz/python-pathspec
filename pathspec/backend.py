@@ -20,19 +20,22 @@ BackendNamesHint = Literal['best', 'hyperscan', 're2', 'simple']
 The supported backend values.
 """
 
-_TestBackendFactoryHint = Optional[Callable[[Sequence[Pattern]], '_Backend']]
+BackendFactoryHint = Callable[[Sequence[Pattern]], 'Backend']
 """
-Type hint for the test backend factory argument.
+Type hint for the *backend_factory* argument. It is called with the compiled
+patterns, and returns the backend (:class:`.Backend`).
 """
 
 
-class _Backend(object):
+class Backend(object):
 	"""
-	.. warning:: This class is not part of the public API. It is subject to
-		change.
+	.. warning:: This class is public but experimental. Its methods and their
+		signatures may change in a future release.
 
-	The :class:`_Backend` class is the abstract base class defining how to match
-	files against patterns.
+	The :class:`Backend` class is the abstract base class defining how to match
+	files against patterns. Subclass it to use a custom backend with the
+	*backend_factory* argument of :class:`~pathspec.pathspec.PathSpec` and
+	:class:`~pathspec.gitignore.GitIgnoreSpec`.
 	"""
 
 	def match_file(self, file: str) -> tuple[Optional[bool], Optional[int]]:

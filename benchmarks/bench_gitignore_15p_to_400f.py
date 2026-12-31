@@ -38,7 +38,7 @@ def bench_hs_r1_block_closure(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR1BlockClosureBackend,
+		backend_factory=HyperscanGiR1BlockClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -52,7 +52,7 @@ def bench_hs_r1_block_state(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR1BlockStateBackend,
+		backend_factory=HyperscanGiR1BlockStateBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -66,7 +66,7 @@ def bench_hs_r1_stream_closure(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR1StreamClosureBackend,
+		backend_factory=HyperscanGiR1StreamClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -80,7 +80,7 @@ def bench_hs_r2_block_closure(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR2BlockClosureBackend,
+		backend_factory=HyperscanGiR2BlockClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -94,7 +94,7 @@ def bench_hs_r2_block_state(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR2BlockStateBackend,
+		backend_factory=HyperscanGiR2BlockStateBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -108,7 +108,7 @@ def bench_hs_r2_stream_closure(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanGiR2StreamClosureBackend,
+		backend_factory=HyperscanGiR2StreamClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -152,7 +152,7 @@ def bench_sm_filtered(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimpleGiBackend, no_reverse=True)
+		backend_factory=partial(SimpleGiBackend, no_reverse=True)
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -179,7 +179,7 @@ def bench_sm_unfiltered(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimpleGiBackend, no_filter=True, no_reverse=True)
+		backend_factory=partial(SimpleGiBackend, no_filter=True, no_reverse=True)
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -193,7 +193,7 @@ def bench_sm_unfiltered_reversed(
 	spec = GitIgnoreSpec.from_lines(
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimpleGiBackend, no_filter=True)
+		backend_factory=partial(SimpleGiBackend, no_filter=True)
 	)
 	benchmark(run_match, spec, flit_files)
 
