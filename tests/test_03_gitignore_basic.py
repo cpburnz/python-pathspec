@@ -473,6 +473,22 @@ class GitIgnoreBasicPatternTest(GitIgnoreBasicMixin, TestCase):
 		self.assertTrue(include)
 		self.assertEqual(equiv_regex, regex)
 
+	def test_03b_double_asterisk_directory_pattern(self):
+		"""
+		Tests a directory pattern ending in a double-asterisk segment.
+
+		"foo/**/" should match directories below "foo" and their
+		descendants, but not files directly below "foo".
+		"""
+		pattern = GitIgnoreBasicPattern('foo/**/')
+		for path in ['foo/bar/', 'foo/x/bar', 'foo/x/y/']:
+			with self.subTest(path=path):
+				self.assertTrue(pattern.match_file(path))
+
+		for path in ['foo', 'foo/', 'foo/bar']:
+			with self.subTest(path=path):
+				self.assertFalse(pattern.match_file(path))
+
 	def test_04_infix_wildcard(self):
 		"""
 		Tests a pattern with an infix wildcard.
