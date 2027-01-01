@@ -96,6 +96,16 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			raise ValueError("Pattern normalized to nothing.")
 
 		if not pattern_segs[-1]:
+			if len(pattern_segs) >= 3 and pattern_segs[-2] == '**':
+				# A directory pattern ending in a double-asterisk segment
+				# (e.g., "foo/**/") matches directories below the prefix and
+				# their descendants, but not files directly below the prefix.
+				# Rewriting the double-asterisk to a single asterisk (making
+				# it equivalent to "foo/*/") preserves that distinction,
+				# which collapsing it with the trailing segment added below
+				# would lose.
+				pattern_segs[-2] = '*'
+
 			# A pattern ending with a slash ('/') will match all descendant paths if
 			# it is a directory but not if it is a regular file. This is equivalent to
 			# "{pattern}/**". Set empty last segment to a double-asterisk to include
