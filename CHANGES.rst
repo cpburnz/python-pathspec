@@ -72,6 +72,7 @@ Bug fixes:
 - `Pull #194`_: Escape a leading ':', '.' or '=' in gitignore bracket expressions.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
+- `Pull #206`_: The re2 and hyperscan backends now support surrogates in file paths and patterns (e.g., from `os.fsdecode()` on a file name which is not valid UTF-8) instead of raising `UnicodeEncodeError`.
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
 - `Pull #215`_: `GitIgnoreSpec.check_file()` and `.check_files()` no longer report a negated directory pattern as matching the files in that directory (e.g., `!a/` on `a/top.txt`).
@@ -132,6 +133,7 @@ Improvements:
 .. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 .. _`Pull #197`: https://github.com/cpburnz/python-pathspec/pull/197
+.. _`Pull #206`: https://github.com/cpburnz/python-pathspec/pull/206
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211

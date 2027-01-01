@@ -25,6 +25,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
@@ -140,7 +141,7 @@ class Re2GiBackend(Re2PsBackend):
 						is_dir_pattern=is_dir_pattern,
 					))
 
-				regex_set.Add(regex)  # type: ignore[type-var]
+				regex_set.Add(encode_utf8(regex))  # type: ignore[type-var]
 
 		# Compile patterns.
 		regex_set.Compile()
@@ -168,7 +169,7 @@ class Re2GiBackend(Re2PsBackend):
 		:meth:`_match_ancestor` for why it can be skipped.
 		"""
 		# Find best match.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		match_ids: Optional[list[int]] = self._set.Match(encode_utf8(file))  # type: ignore[assignment]
 		if not match_ids:
 			return (None, None)
 

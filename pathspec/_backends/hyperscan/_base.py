@@ -23,6 +23,9 @@ else:
 	HS_FLAGS = hyperscan.HS_FLAG_SINGLEMATCH | hyperscan.HS_FLAG_UTF8
 	HS_VERSION = cast(tuple[int, int, int], tuple(map(int, hyperscan.__version__.split('.')[:3])))  # type: ignore[attr-defined]
 
+from .._utils import (
+	SURROGATES_TO_PRIVATE_USE)
+
 _COMPAT_CONVERT_UNICODE = re.compile(r'\\(.)|([^\x00-\x7F])', re.DOTALL)
 """
 Regex to match non-ASCII characters, and escaped characters.
@@ -90,7 +93,9 @@ def _encode_uchar(uchar: str) -> str:
 
 	Returns the encoded string (:class:`str`).
 	"""
+	# Surrogates must be encoded the same way as in file paths.
 	cp = ord(uchar)
+	cp = SURROGATES_TO_PRIVATE_USE.get(cp, cp)
 	if cp <= 0xFF:
 		return f'\\x{{{cp:02X}}}'
 	else:

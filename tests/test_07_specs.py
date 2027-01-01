@@ -412,6 +412,68 @@ class HyperscanUtf8Test(SpecsMixin, TestCase):
 				self.assertEqual(compat_convert_utf8(regex), expected)
 
 
+class SurrogateTest(SpecsMixin, TestCase):
+	"""
+	Tests for surrogates in patterns and file paths. Python decodes a file name
+	which is not valid UTF-8 using surrogates (e.g., :func:`os.fsdecode`).
+	"""
+
+	# Expected results were verified with Git 2.56.1, using the original bytes.
+	CASES: list[tuple[list[str], list[str], list[str]]] = [
+		# (lines, paths that match, paths that do not match)
+		(['*.txt'], ['r-\uDCFF.txt'], ['r-\uDCFF.log']),
+		# A surrogate only matches itself, not the replacement character.
+		(['r-\uDCFF.txt'], ['r-\uDCFF.txt'], ['r-\uDCFE.txt', 'r-\uFFFD.txt']),
+		(['r-\uFFFD.txt'], ['r-\uFFFD.txt'], ['r-\uDCFF.txt']),
+		# A single-character wildcard matches one surrogate.
+		(['build?/'], ['build\uDCFF/a.txt'], ['build/a.txt', 'build\uDCFF\uDCFE/a.txt']),
+		(['d/'], ['d/\uDCFF'], ['\uDCFF/a']),
+		(['[!a]x'], ['\uDCFFx'], ['ax']),
+		(['[\uDCFE\uDCFF]x'], ['\uDCFEx', '\uDCFFx'], ['\uDCFDx']),
+		(['\\\uDCFF'], ['\uDCFF'], ['a']),
+		(['*.txt', '!r-\uDCFF.txt'], ['a.txt'], ['r-\uDCFF.txt']),
+		(['a/**/\uDCFF'], ['a/\uDCFF', 'a/b/c/\uDCFF'], ['a/b/\uDCFE']),
+	]
+
+	def _check_cases(self) -> None:
+		"""
+		Check :attr:`CASES` against every backend.
+		"""
+		for lines, matches, non_matches in self.CASES:
+			for sub_test in self.specs_from_lines(lines, sub_params={'lines': lines}):
+				with sub_test() as spec:
+					for path in matches:
+						self.assertTrue(spec.match_file(path), ascii(path))
+					for path in non_matches:
+						self.assertFalse(spec.match_file(path), ascii(path))
+
+	def test_1_patterns(self):
+		"""
+		Test surrogates with the installed hyperscan.
+		"""
+		self._check_cases()
+
+	def test_2_compat_patterns(self):
+		"""
+		Test surrogates with the conversion used for hyperscan before 0.9.1.
+		"""
+		# NOTE: Parenthesized context managers require Python 3.10.
+		with mock.patch('pathspec._backends.hyperscan.pathspec.HS_VERSION', (0, 9, 0)):
+			with mock.patch('pathspec._backends.hyperscan.gitignore.HS_VERSION', (0, 9, 0)):
+				self._check_cases()
+
+	def test_3_match_files(self):
+		"""
+		Test that a path with a surrogate does not interrupt matching multiple
+		files, and is returned unchanged.
+		"""
+		path = b'report-\xFF.txt'.decode('utf8', 'surrogateescape')
+		files = ['before.txt', path, 'report-\uFFFD.txt', 'after.txt']
+		for sub_test in self.specs_from_lines(['*.txt', '!report-\uFFFD.txt']):
+			with sub_test() as spec:
+				self.assertEqual(list(spec.match_files(files)), ['before.txt', path, 'after.txt'])
+
+
 class MatchFilesTest(SpecsMixin, TestCase):
 	"""
 	Tests `PathSpec.match_files()`.

@@ -85,7 +85,38 @@ _INCOMPATIBLE_FLAGS = ~(
 The compile flags that the Hyperscan and RE2 backends do not support.
 """
 
+SURROGATES_TO_PRIVATE_USE = {
+	cp: 0x10F000 + (cp - 0xD800)
+	for cp in range(0xD800, 0xE000)
+}
+"""
+Maps each surrogate code point to a private-use code point (U+10F000 to
+U+10F7FF). See :func:`encode_utf8`.
+"""
+
 TPattern = TypeVar("TPattern", bound=Pattern)
+
+
+def encode_utf8(text: str) -> bytes:
+	"""
+	Encode the text as UTF-8 for a native backend. Surrogates are replaced with
+	private-use characters because they cannot be encoded as UTF-8.
+
+	Python decodes a file name which is not valid UTF-8 using surrogates (e.g.,
+	:func:`os.fsdecode`). RE2 and Hyperscan only match valid UTF-8, so the original
+	bytes cannot be restored. Each surrogate must still be matched as a single
+	character. This must be used on both regular expressions and file paths so
+	that they match each other.
+
+	*text* (:class:`str`) is the regular expression or file path.
+
+	Returns the encoded text (:class:`bytes`).
+	"""
+	try:
+		return text.encode('utf8')
+	except UnicodeEncodeError:
+		# Surrogates should be rare.
+		return text.translate(SURROGATES_TO_PRIVATE_USE).encode('utf8')
 
 
 def enumerate_patterns(

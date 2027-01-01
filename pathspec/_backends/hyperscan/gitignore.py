@@ -28,6 +28,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	is_native_compatible,
 	translate_end_anchor,
 	translate_regex_flags)
@@ -164,7 +165,7 @@ class HyperscanGiBackend(HyperscanPsBackend):
 				regex = translate_end_anchor(regex)
 				regex = translate_regex_flags(regex, re_pattern.flags)
 				if HS_VERSION >= HS_VERSION_0_9_1:
-					regex_bytes = regex.encode('utf8')
+					regex_bytes = encode_utf8(regex)
 				else:
 					# Convert unicode for older version of hyperscan.
 					regex_bytes = compat_convert_utf8(regex)
@@ -231,9 +232,9 @@ class HyperscanGiBackend(HyperscanPsBackend):
 
 		self._out = (False, None, -1)
 		if HS_USE_VECTORED_MODE:
-			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
+			db.scan([encode_utf8(file)], match_event_handler=self.__on_match)
 		else:
-			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+			db.scan(encode_utf8(file), match_event_handler=self.__on_match)
 
 		is_matched, file_include, file_index = self._out
 		if check_ancestors and is_matched:
