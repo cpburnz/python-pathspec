@@ -115,12 +115,6 @@ class HyperscanPsBackend(_Backend):
 		-	*1* (:class:`int`) is the match index.
 		"""
 
-		self._patterns: dict[int, RegexPattern] = dict(use_patterns)
-		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
-		"""
-
 		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
 		"""
 		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
