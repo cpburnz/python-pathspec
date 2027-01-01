@@ -115,11 +115,19 @@ class HyperscanPsBackend(_Backend):
 		-	*1* (:class:`int`) is the match index.
 		"""
 
-		self._patterns: dict[int, RegexPattern] = dict(use_patterns)
+		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
 		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
+		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
+		patterns the backend was created from.
 		"""
+
+	def __reduce__(self) -> tuple[type[HyperscanPsBackend], tuple[tuple[RegexPattern, ...]]]:
+		"""
+		Support :mod:`pickle` and :func:`copy.deepcopy`. A
+		:class:`hyperscan.Database` can be neither pickled nor copied, so recreate
+		the backend from its patterns.
+		"""
+		return (self.__class__, (self._source_patterns,))
 
 	@staticmethod
 	def _init_db(

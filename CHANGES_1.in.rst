@@ -62,6 +62,7 @@ Bug fixes:
 - `Pull #206`_: The re2 and hyperscan backends now support surrogates in file paths and patterns (e.g., from `os.fsdecode()` on a file name which is not valid UTF-8) instead of raising `UnicodeEncodeError`.
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`. Other trailing whitespace (e.g., a tab) is now escaped too.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
+- `Pull #218`_: `PathSpec` and `GitIgnoreSpec` can be pickled and deep copied when they use the re2 or hyperscan backend.
 - `Pull #220`_: Allow `CheckResult` to be copied and pickled.
 
 Improvements:
@@ -110,6 +111,7 @@ Improvements:
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
+.. _`Pull #218`: https://github.com/cpburnz/python-pathspec/pull/218
 .. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220
 
 
