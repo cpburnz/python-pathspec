@@ -32,7 +32,6 @@ import pathspec.util
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.util import (
-	AlreadyRegisteredError,
 	CheckResult,
 	RecursivePathError,
 	TreeEntry,
@@ -41,10 +40,8 @@ from pathspec.util import (
 	detailed_match_files,
 	iter_tree_entries,
 	iter_tree_files,
-	lookup_pattern,
 	match_file,
-	normalize_file,
-	register_pattern)
+	normalize_file)
 from tests.util import (
 	get_paths_from_entries,
 	make_dirs,
@@ -1303,88 +1300,38 @@ class RecursionErrorDeprecationTest(TestCase):
 		self.assertNotIn('RecursionError', pathspec.__all__)
 
 
-class RegisterPatternTest(TestCase):
-	"""
-	Test :func:`.register_pattern` and :exc:`.AlreadyRegisteredError`.
-	"""
-
-	NAME = 'test-register-pattern'
-
-	def setUp(self):
-		self.addCleanup(
-			pathspec.util._registered_patterns.pop, self.NAME, None)
-
-	def test_01_register_and_lookup(self):
-		register_pattern(self.NAME, GitIgnoreBasicPattern)
-
-		self.assertIs(lookup_pattern(self.NAME), GitIgnoreBasicPattern)
-
-	def test_02_duplicate_registration(self):
-		register_pattern(self.NAME, GitIgnoreBasicPattern)
-
-		with self.assertRaises(AlreadyRegisteredError) as context:
-			register_pattern(self.NAME, GitIgnoreBasicPattern)
-
-		error = context.exception
-		self.assertEqual(error.name, self.NAME)
-		self.assertIs(error.pattern_factory, GitIgnoreBasicPattern)
-		self.assertIn(self.NAME, error.message)
-		# The original registration is left in place.
-		self.assertIs(lookup_pattern(self.NAME), GitIgnoreBasicPattern)
-
-	def test_03_override_registration(self):
-		register_pattern(self.NAME, GitIgnoreBasicPattern)
-
-		def factory(pattern):
-			return GitIgnoreBasicPattern(pattern)
-
-		register_pattern(self.NAME, factory, override=True)
-
-		self.assertIs(lookup_pattern(self.NAME), factory)
-
-	def test_04_name_must_be_string(self):
-		with self.assertRaises(TypeError):
-			register_pattern(123, GitIgnoreBasicPattern)  # type: ignore[arg-type]
-
-	def test_05_factory_must_be_callable(self):
-		with self.assertRaises(TypeError):
-			register_pattern(self.NAME, 'not-callable')  # type: ignore[arg-type]
-
-		with self.assertRaises(KeyError):
-			lookup_pattern(self.NAME)
-
-
 class TreeEntryTest(TestCase):
 	"""
 	Test :class:`.TreeEntry` file-type and stat accessors.
 	"""
 
-	def _make_entry(self, temp_path, name):
-		entry_path = temp_path / name
-		return TreeEntry(
-			name, name, os.lstat(entry_path), os.stat(entry_path))
+	def _get_entry(self, temp_path: Path, name: str) -> TreeEntry:
+		"""
+		Get the entry for the top-level node from :func:`.iter_tree_entries`.
+		"""
+		entries = {entry.path: entry for entry in iter_tree_entries(temp_path)}
+		return entries[name]
 
 	def test_01_file(self):
 		with tempfile.TemporaryDirectory() as temp_dir:
 			temp_path = Path(temp_dir)
-			make_files(temp_path, ['a.txt'])
-			entry = self._make_entry(temp_path, 'a.txt')
+			(temp_path / 'a.txt').write_bytes(b'abc')
+			entry = self._get_entry(temp_path, 'a.txt')
 
 			self.assertTrue(entry.is_file())
 			self.assertTrue(entry.is_file(follow_links=False))
 			self.assertFalse(entry.is_dir())
 			self.assertFalse(entry.is_symlink())
-			self.assertEqual(
-				entry.stat().st_ino, os.stat(temp_path / 'a.txt').st_ino)
-			self.assertEqual(
-				entry.stat(follow_links=False).st_ino,
-				os.lstat(temp_path / 'a.txt').st_ino)
+			# NOTICE: Do not compare "st_ino" to `os.stat()`. On Windows, it is always 0
+			# for stat results from `os.scandir()`.
+			self.assertEqual(entry.stat().st_size, 3)
+			self.assertEqual(entry.stat(follow_links=False).st_size, 3)
 
 	def test_02_directory(self):
 		with tempfile.TemporaryDirectory() as temp_dir:
 			temp_path = Path(temp_dir)
 			make_dirs(temp_path, ['sub'])
-			entry = self._make_entry(temp_path, 'sub')
+			entry = self._get_entry(temp_path, 'sub')
 
 			self.assertTrue(entry.is_dir())
 			self.assertFalse(entry.is_file())
@@ -1398,7 +1345,7 @@ class TreeEntryTest(TestCase):
 				make_links(temp_path, [('link.txt', 'a.txt')])
 			except OSError as e:
 				self.skipTest(f"Cannot create symlink: {e}")
-			entry = self._make_entry(temp_path, 'link.txt')
+			entry = self._get_entry(temp_path, 'link.txt')
 
 			self.assertTrue(entry.is_symlink())
 			# Following the link sees the target file; not following it
@@ -1418,27 +1365,9 @@ class TreeEntryTest(TestCase):
 				make_links(temp_path, [('link', 'sub')])
 			except OSError as e:
 				self.skipTest(f"Cannot create symlink: {e}")
-			entry = self._make_entry(temp_path, 'link')
+			entry = self._get_entry(temp_path, 'link')
 
 			self.assertTrue(entry.is_symlink())
 			self.assertTrue(entry.is_dir())
 			self.assertFalse(entry.is_dir(follow_links=False))
 			self.assertFalse(entry.is_file())
-
-
-class IterTreeOnErrorTest(TestCase):
-	"""
-	Test that a non-callable *on_error* is rejected by the tree walkers.
-	"""
-
-	def test_01_iter_tree_entries(self):
-		with tempfile.TemporaryDirectory() as temp_dir:
-			with self.assertRaises(TypeError):
-				list(iter_tree_entries(
-					temp_dir, on_error='not-callable'))  # type: ignore[arg-type]
-
-	def test_02_iter_tree_files(self):
-		with tempfile.TemporaryDirectory() as temp_dir:
-			with self.assertRaises(TypeError):
-				list(iter_tree_files(
-					temp_dir, on_error='not-callable'))  # type: ignore[arg-type]

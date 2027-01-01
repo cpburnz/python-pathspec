@@ -119,5 +119,6 @@ __credits__ = [
 	"Yingzi Zhang <https://github.com/LindseyZ1205>",
 	"Gal Be <https://github.com/g4lb>",
 	"JamesKhor <https://github.com/jamesKhor>",
+	"Abdullah Zia <https://github.com/abdullahtools90-hub>",
 ]
 __license__ = "MPL 2.0"
