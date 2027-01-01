@@ -6,8 +6,6 @@ API. Its contents and structure are likely to change.
 """
 from __future__ import annotations
 
-from collections.abc import (
-	Sequence)
 from typing import (
 	Any,
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
@@ -53,21 +51,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	hyperscan versions affected by the Vectorscan 5.4.12 double-shufti bug (see
 	:data:`HS_USE_VECTORED_MODE`).
 	"""
-
-	def __init__(
-		self,
-		patterns: Sequence[RegexPattern],
-		*,
-		_debug_exprs: Optional[bool] = None,
-		_test_sort: Optional[Callable[[list], None]] = None,
-	) -> None:
-		"""
-		Initialize the :class:`HyperscanMatcher` instance.
-
-		*patterns* (:class:`Sequence` of :class:`.RegexPattern`) contains the
-		compiled patterns.
-		"""
-		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
 
 	@override
 	@staticmethod
@@ -215,11 +198,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		try:
-			scratch = self._local.scratch
-		except AttributeError:
-			scratch = self._local.scratch = self._make_scratch(db)
-
 		# The current match is stored per call so that the backend can be used by
 		# multiple threads:
 		# - *0* (:class:`bool`) is whether any pattern matched, by either a
@@ -232,9 +210,9 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		# about 20% less time than by keyword. The arguments are: data,
 		# match_event_handler, flags, context, and scratch.
 		if HS_USE_VECTORED_MODE:
-			db.scan([encode_utf8(file)], self.__on_match, 0, out, scratch)
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, self._local.scratch)
 		else:
-			db.scan(encode_utf8(file), self.__on_match, 0, out, scratch)
+			db.scan(encode_utf8(file), self.__on_match, 0, out, self._local.scratch)
 
 		is_matched, file_include, file_index = out
 		if check_ancestors and is_matched:

@@ -6,7 +6,6 @@ API. Its contents and structure are likely to change.
 """
 from __future__ import annotations
 
-import threading
 from collections.abc import (
 	Sequence)
 from typing import (
@@ -42,6 +41,7 @@ from ._base import (
 	HS_VERSION_0_9_1,
 	HyperscanExprDat,
 	HyperscanExprDebug,
+	HyperscanThreadLocal,
 	compat_convert_utf8)
 
 
@@ -107,11 +107,10 @@ class HyperscanPsBackend(_Backend):
 		expression data (:class:`:class:`HyperscanExprDat`).
 		"""
 
-		self._local = threading.local()
+		self._local = HyperscanThreadLocal(db)
 		"""
-		*_local* (:class:`threading.local`) stores the Hyperscan scratch space
-		(:class:`hyperscan.Scratch`) of each thread. A scratch space can only be
-		used by one scan at a time, so each thread needs its own.
+		*_local* (:class:`HyperscanThreadLocal`) stores the Hyperscan scratch space of
+		each thread.
 		"""
 
 		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
@@ -239,11 +238,6 @@ class HyperscanPsBackend(_Backend):
 			# match.
 			return (None, None)
 
-		try:
-			scratch = self._local.scratch
-		except AttributeError:
-			scratch = self._local.scratch = self._make_scratch(db)
-
 		# The current match is stored per call so that the backend can be used by
 		# multiple threads:
 		# - *0* (:class:`bool` or :data:`None`) is the match include.
@@ -254,9 +248,9 @@ class HyperscanPsBackend(_Backend):
 		# about 20% less time than by keyword. The arguments are: data,
 		# match_event_handler, flags, context, and scratch.
 		if HS_USE_VECTORED_MODE:
-			db.scan([encode_utf8(file)], self.__on_match, 0, out, scratch)
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, self._local.scratch)
 		else:
-			db.scan(encode_utf8(file), self.__on_match, 0, out, scratch)
+			db.scan(encode_utf8(file), self.__on_match, 0, out, self._local.scratch)
 
 		out_include: Optional[bool]
 		out_index: Optional[int]
@@ -280,18 +274,6 @@ class HyperscanPsBackend(_Backend):
 			mode = hyperscan.HS_MODE_BLOCK
 
 		return hyperscan.Database(mode=mode)
-
-	@staticmethod
-	def _make_scratch(db: hyperscan.Database) -> hyperscan.Scratch:  # type: ignore
-		"""
-		Create a Hyperscan scratch space for the database.
-
-		*db* (:class:`hyperscan.Database`) is the Hyperscan database.
-
-		Returns the scratch space (:class:`hyperscan.Scratch`).
-		"""
-		assert hyperscan is not None, (hyperscan, hyperscan_error)
-		return hyperscan.Scratch(db)
 
 	def __on_match(
 		self,
