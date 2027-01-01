@@ -22,11 +22,14 @@ from ._utils import (
 	is_native_compatible)
 
 from .hyperscan.base import (
+	hyperscan,
 	hyperscan_error)
 from .hyperscan.gitignore import (
 	HyperscanGiBackend)
 from .hyperscan.pathspec import (
 	HyperscanPsBackend)
+from .re2._base import (
+	re2)
 from .re2.base import (
 	re2_error)
 from .re2.gitignore import (
@@ -51,6 +54,18 @@ else:
 	_BEST_BACKEND = 'simple'
 
 
+def _get_native_error(name: BackendNamesHint) -> type[Exception]:
+	"""
+	Get the error raised by the native library when it does not support a regular
+	expression.
+
+	*name* (:class:`str`) is the name of the native backend.
+
+	Returns the error class (:class:`type`).
+	"""
+	return re2.error if name == 're2' else hyperscan.error  # type: ignore[union-attr]
+
+
 def make_gitignore_backend(
 	name: BackendNamesHint,
 	patterns: Sequence[Pattern],
@@ -68,9 +83,15 @@ def make_gitignore_backend(
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND
-		if name != 'simple' and not all(map(is_native_compatible, patterns)):
-			# Only the simple backend supports custom patterns and compile flags that
-			# cannot be translated.
+		if name != 'simple':
+			if all(map(is_native_compatible, patterns)):
+				try:
+					return make_gitignore_backend(name, patterns)
+				except _get_native_error(name):
+					pass
+
+			# Only the simple backend supports custom patterns, compile flags that
+			# cannot be translated, and all of the *re* syntax (e.g., lookaheads).
 			name = 'simple'
 
 	if name == 'hyperscan':
@@ -100,9 +121,15 @@ def make_pathspec_backend(
 	"""
 	if name == 'best':
 		name = _BEST_BACKEND
-		if name != 'simple' and not all(map(is_native_compatible, patterns)):
-			# Only the simple backend supports custom patterns and compile flags that
-			# cannot be translated.
+		if name != 'simple':
+			if all(map(is_native_compatible, patterns)):
+				try:
+					return make_pathspec_backend(name, patterns)
+				except _get_native_error(name):
+					pass
+
+			# Only the simple backend supports custom patterns, compile flags that
+			# cannot be translated, and all of the *re* syntax (e.g., lookaheads).
 			name = 'simple'
 
 	if name == 'hyperscan':
