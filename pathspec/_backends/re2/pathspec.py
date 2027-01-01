@@ -94,6 +94,19 @@ class Re2PsBackend(_Backend):
 		*_set* (:class:`re2.Set`) is the re2 regex set.
 		"""
 
+		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
+		"""
+		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
+		patterns the backend was created from.
+		"""
+
+	def __reduce__(self) -> tuple[type[Re2PsBackend], tuple[tuple[RegexPattern, ...]]]:
+		"""
+		Support :mod:`pickle` and :func:`copy.deepcopy`. A :class:`re2.Set` can be
+		neither pickled nor copied, so recreate the backend from its patterns.
+		"""
+		return (self.__class__, (self._source_patterns,))
+
 	@staticmethod
 	def _init_set(
 		debug: bool,

@@ -3,6 +3,7 @@ This script tests :class:`.GitIgnoreSpec`.
 """
 
 import itertools
+import pickle
 from collections.abc import (
 	Iterable,
 	Iterator,
@@ -10,6 +11,8 @@ from collections.abc import (
 from contextlib import (
 	AbstractContextManager,
 	contextmanager)
+from copy import (
+	deepcopy)
 from functools import (
 	partial)
 from typing import (
@@ -1491,3 +1494,30 @@ class EscapedSlashTest(GitIgnoreSpecMixin, TestCase):
 				result = spec.check_file('a/keep.txt')
 				self.assertIs(result.include, False)
 				self.assertEqual(result.index, 1)
+
+
+class GitIgnoreSpecCopyTest(TestCase):
+	"""
+	The :class:`GitIgnoreSpecCopyTest` class tests that a :class:`.GitIgnoreSpec` can be pickled
+	and deep copied with every backend.
+	"""
+
+	def test_1_pickle_and_deepcopy(self):
+		"""
+		Test that the copies give the same results as the original.
+		"""
+		files = ['a.log', 'keep.log', 'build/x', 'src/a.py']
+		for backend in ['simple', 're2', 'hyperscan']:
+			# Cover a spec whose backend has nothing to compile too.
+			for lines in [['*.log', '# comment', '!keep.log', 'build/'], []]:
+				with self.subTest(backend, lines=lines):
+					require_backend(backend)
+					spec = GitIgnoreSpec.from_lines(lines, backend=backend)
+					results = list(spec.check_files(files))
+
+					for copied in [
+						pickle.loads(pickle.dumps(spec)),
+						deepcopy(spec),
+					]:
+						self.assertEqual(copied, spec)
+						self.assertEqual(list(copied.check_files(files)), results)
