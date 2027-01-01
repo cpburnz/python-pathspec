@@ -25,6 +25,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	is_native_compatible,
 	resolve_gitignore_match,
 	translate_atomic_groups,
@@ -138,7 +139,7 @@ class Re2GiBackend(Re2PsBackend):
 						is_dir_pattern=is_dir_pattern,
 					))
 
-				regex_set.Add(regex)  # type: ignore[type-var]
+				regex_set.Add(encode_utf8(regex))  # type: ignore[type-var]
 
 		# Compile patterns.
 		regex_set.Compile()

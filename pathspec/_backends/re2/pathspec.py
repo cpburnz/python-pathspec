@@ -25,6 +25,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	enumerate_patterns,
 	is_native_compatible,
 	translate_atomic_groups,
@@ -163,7 +164,7 @@ class Re2PsBackend(_Backend):
 					is_dir_pattern=False,
 				))
 
-			regex_set.Add(regex)
+			regex_set.Add(encode_utf8(regex))
 
 		# Compile patterns.
 		regex_set.Compile()
@@ -193,9 +194,9 @@ class Re2PsBackend(_Backend):
 		Returns the matching regular expression ids (:class:`list` of
 		:class:`int`), or :data:`None` if none match.
 		"""
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		match_ids: Optional[list[int]] = self._set.Match(encode_utf8(file))  # type: ignore[assignment]
 		if file.endswith('\n'):
-			strip_ids: Optional[list[int]] = self._set.Match(file[:-1])  # type: ignore[assignment]
+			strip_ids: Optional[list[int]] = self._set.Match(encode_utf8(file[:-1]))  # type: ignore[assignment]
 			if strip_ids:
 				match_ids = list({*(match_ids or ()), *strip_ids})
 

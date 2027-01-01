@@ -105,5 +105,6 @@ __credits__ = [
 	"Tanush <https://github.com/tm-droid>",
 	"Yingzi Zhang <https://github.com/LindseyZ1205>",
 	"Gal Be <https://github.com/g4lb>",
+	"JamesKhor <https://github.com/jamesKhor>",
 ]
 __license__ = "MPL 2.0"
