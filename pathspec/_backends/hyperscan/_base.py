@@ -8,9 +8,11 @@ API. Its contents and structure are likely to change.
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import (
 	dataclass)
 from typing import (
+	Optional,  # Replaced by `X | None` in 3.10.
 	cast)
 
 try:
@@ -170,3 +172,27 @@ class HyperscanExprDebug(HyperscanExprDat):
 	"""
 	*regex* (:class:`str`) is the regular expression.
 	"""
+
+
+class HyperscanThreadLocal(threading.local):
+	"""
+	The :class:`HyperscanThreadLocal` class stores the data each thread needs for
+	scanning. Python calls :meth:`__init__` again, with the same arguments, in each
+	thread which uses the instance.
+	"""
+
+	def __init__(self, db: Optional[hyperscan.Database]) -> None:  # type: ignore
+		"""
+		Initialize the :class:`HyperscanThreadLocal` instance for the current thread.
+
+		*db* (:class:`hyperscan.Database` or :data:`None`) is the Hyperscan database.
+		"""
+
+		self.scratch: Optional[hyperscan.Scratch] = (  # type: ignore
+			hyperscan.Scratch(db) if db is not None else None
+		)
+		"""
+		*scratch* (:class:`hyperscan.Scratch` or :data:`None`) is the Hyperscan
+		scratch space. It can only be used by one scan at a time, so each thread needs
+		its own.
+		"""

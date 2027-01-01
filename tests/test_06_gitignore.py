@@ -41,6 +41,7 @@ from pathspec._typing import (
 	AnyStr)  # Removed in 3.18.
 
 from .util import (
+	check_files_in_threads,
 	debug_results,
 	get_includes,
 	require_backend,
@@ -806,6 +807,36 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 				includes = get_includes(results)
 				debug = debug_results(spec, results)
 				self.assertEqual(includes, set(), debug)
+
+	def test_10_threads(self):
+		"""
+		Test checking files from multiple threads that share the spec.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.txt',
+			'!b.txt',
+			'build/',
+			'docs/**/*.md',
+		]):
+			with sub_test() as spec:
+				files = [
+					'a.txt',
+					'b.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+					'f.bin',
+				]
+
+				expected = [spec.check_file(__file) for __file in files]
+				debug = debug_results(spec, expected)
+				self.assertEqual(get_includes(expected), {
+					'a.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+				}, debug)
+
+				for results in check_files_in_threads(spec, files):
+					self.assertEqual(results, expected, debug)
 
 
 class GitIgnoreSpecIssue139Test(GitIgnoreSpecMixin, TestCase):

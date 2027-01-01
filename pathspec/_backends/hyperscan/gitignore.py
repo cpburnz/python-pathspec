@@ -6,8 +6,6 @@ API. Its contents and structure are likely to change.
 """
 from __future__ import annotations
 
-from collections.abc import (
-	Sequence)
 from typing import (
 	Any,
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
@@ -54,39 +52,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	hyperscan versions affected by the Vectorscan 5.4.12 double-shufti bug (see
 	:data:`HS_USE_VECTORED_MODE`).
 	"""
-
-	# Change type hint.
-	_out: tuple[Optional[bool], int, Optional[bool], int]  # type: ignore[assignment]
-
-	def __init__(
-		self,
-		patterns: Sequence[RegexPattern],
-		*,
-		_debug_exprs: Optional[bool] = None,
-		_test_sort: Optional[Callable[[list], None]] = None,
-	) -> None:
-		"""
-		Initialize the :class:`HyperscanMatcher` instance.
-
-		*patterns* (:class:`Sequence` of :class:`.RegexPattern`) contains the
-		compiled patterns.
-		"""
-		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
-
-		self._out = (None, -1, None, -1)
-		"""
-		*_out* (:class:`tuple`) stores the current matches:
-
-		-	*0* (:class:`bool` or :data:`None`) is the include of the last file
-			match.
-
-		-	*1* (:class:`int`) is the index of the last file match, or -1.
-
-		-	*2* (:class:`bool` or :data:`None`) is the include of the last directory
-			match.
-
-		-	*3* (:class:`int`) is the index of the last directory match, or -1.
-		"""
 
 	@override
 	@staticmethod
@@ -222,13 +187,25 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1, None, -1)
-		if HS_USE_VECTORED_MODE:
-			db.scan([encode_utf8(file)], match_event_handler=self.__on_match)
-		else:
-			db.scan(encode_utf8(file), match_event_handler=self.__on_match)
+		# The current matches are stored per call so that the backend can be used by
+		# multiple threads:
+		# - *0* (:class:`bool` or :data:`None`) is the include of the last file
+		#   match.
+		# - *1* (:class:`int`) is the index of the last file match, or -1.
+		# - *2* (:class:`bool` or :data:`None`) is the include of the last directory
+		#   match.
+		# - *3* (:class:`int`) is the index of the last directory match, or -1.
+		out: list[Any] = [None, -1, None, -1]
 
-		return resolve_gitignore_match(*self._out)
+		# NOTICE: According to benchmarking, passing the arguments by position takes
+		# about 20% less time than by keyword. The arguments are: data,
+		# match_event_handler, flags, context, and scratch.
+		if HS_USE_VECTORED_MODE:
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, self._local.scratch)
+		else:
+			db.scan(encode_utf8(file), self.__on_match, 0, out, self._local.scratch)
+
+		return resolve_gitignore_match(*out)
 
 	@override
 	def __on_match(
@@ -237,32 +214,31 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		_from: int,
 		_to: int,
 		_flags: int,
-		_context: Any,
+		out: Any,
 	) -> Optional[bool]:
 		"""
 		Called on each match.
 
 		*expr_id* (:class:`int`) is the expression id (index) of the matched
 		pattern.
+
+		*out* (:class:`list`) stores the current matches (see :meth:`match_file`).
 		"""
 		expr_dat = self._expr_data[expr_id]
 
 		# WARNING: Hyperscan does not guarantee matches will be produced in order!
 		# Track the last file match and the last directory match, which gives the
 		# same result in any order.
-		include = expr_dat.include
 		index = expr_dat.index
-		file_include, file_index, dir_include, dir_index = self._out
 		if expr_dat.is_dir_pattern:
 			# Pattern matched by a directory pattern.
-			if index > dir_index:
-				dir_include = include
-				dir_index = index
+			if index > out[3]:
+				out[2] = expr_dat.include
+				out[3] = index
 
-		elif index > file_index:
+		elif index > out[1]:
 			# Pattern matched by a file pattern.
-			file_include = include
-			file_index = index
+			out[0] = expr_dat.include
+			out[1] = index
 
-		self._out = (file_include, file_index, dir_include, dir_index)
 		return None
