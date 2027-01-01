@@ -47,6 +47,7 @@ from pathspec._typing import (
 from .test_04_gitignore_spec import (
 	ESCAPED_SLASH_PATTERN_CASES)
 from .util import (
+	check_files_in_threads,
 	debug_results,
 	get_includes,
 	require_backend,
@@ -476,6 +477,36 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 					'dirD/fileE',
 					'dirD/fileF',
 				}, debug)
+
+	def test_04_threads(self):
+		"""
+		Test checking files from multiple threads that share the spec.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.txt',
+			'!b.txt',
+			'build/',
+			'docs/**/*.md',
+		]):
+			with sub_test() as spec:
+				files = [
+					'a.txt',
+					'b.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+					'f.bin',
+				]
+
+				expected = [spec.check_file(__file) for __file in files]
+				debug = debug_results(spec, expected)
+				self.assertEqual(get_includes(expected), {
+					'a.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+				}, debug)
+
+				for results in check_files_in_threads(spec, files):
+					self.assertEqual(results, expected, debug)
 
 
 class GitIgnoreSpecIssue19Test(GitIgnoreSpecMixin, TestCase):

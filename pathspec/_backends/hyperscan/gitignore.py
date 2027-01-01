@@ -54,9 +54,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 	:data:`HS_USE_VECTORED_MODE`).
 	"""
 
-	# Change type hint.
-	_out: tuple[bool, Optional[bool], int]  # type: ignore[assignment]
-
 	def __init__(
 		self,
 		patterns: Sequence[RegexPattern],
@@ -71,18 +68,6 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		compiled patterns.
 		"""
 		super().__init__(patterns, _debug_exprs=_debug_exprs, _test_sort=_test_sort)
-
-		self._out = (False, None, -1)
-		"""
-		*_out* (:class:`tuple`) stores the current match:
-
-		-	*0* (:class:`bool`) is whether any pattern matched, by either a directory
-			or a file pattern.
-
-		-	*1* (:class:`bool` or :data:`None`) is the file match include.
-
-		-	*2* (:class:`int`) is the file match index.
-		"""
 
 	@override
 	@staticmethod
@@ -230,13 +215,28 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			# match.
 			return (None, None)
 
-		self._out = (False, None, -1)
-		if HS_USE_VECTORED_MODE:
-			db.scan([encode_utf8(file)], match_event_handler=self.__on_match)
-		else:
-			db.scan(encode_utf8(file), match_event_handler=self.__on_match)
+		try:
+			scratch = self._local.scratch
+		except AttributeError:
+			scratch = self._local.scratch = self._make_scratch(db)
 
-		is_matched, file_include, file_index = self._out
+		# The current match is stored per call so that the backend can be used by
+		# multiple threads:
+		# - *0* (:class:`bool`) is whether any pattern matched, by either a
+		#   directory or a file pattern.
+		# - *1* (:class:`bool` or :data:`None`) is the file match include.
+		# - *2* (:class:`int`) is the file match index.
+		out: list[Any] = [False, None, -1]
+
+		# NOTICE: According to benchmarking, passing the arguments by position takes
+		# about 20% less time than by keyword. The arguments are: data,
+		# match_event_handler, flags, context, and scratch.
+		if HS_USE_VECTORED_MODE:
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, scratch)
+		else:
+			db.scan(encode_utf8(file), self.__on_match, 0, out, scratch)
+
+		is_matched, file_include, file_index = out
 		if check_ancestors and is_matched:
 			# Neither file nor directory negations override an excluded ancestor.
 			# Some patterns (e.g. "a/**") match without a directory marker.
@@ -280,13 +280,15 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		_from: int,
 		_to: int,
 		_flags: int,
-		_context: Any,
+		out: Any,
 	) -> Optional[bool]:
 		"""
 		Called on each match.
 
 		*expr_id* (:class:`int`) is the expression id (index) of the matched
 		pattern.
+
+		*out* (:class:`list`) stores the current match (see :meth:`_match`).
 		"""
 		expr_dat = self._expr_data[expr_id]
 
@@ -294,12 +296,13 @@ class HyperscanGiBackend(HyperscanPsBackend):
 		# Only a match on the file itself decides its result here. A match on an
 		# ancestor directory only means that the ancestors have to be checked.
 		index = expr_dat.index
-		is_matched, file_include, file_index = self._out
-		if not expr_dat.is_dir_pattern and index > file_index:
+		if not expr_dat.is_dir_pattern and index > out[2]:
 			# Pattern matched by a file pattern.
-			self._out = (True, expr_dat.include, index)
-		elif not is_matched:
+			out[0] = True
+			out[1] = expr_dat.include
+			out[2] = index
+		elif not out[0]:
 			# Pattern matched by a directory pattern.
-			self._out = (True, file_include, file_index)
+			out[0] = True
 
 		return None
