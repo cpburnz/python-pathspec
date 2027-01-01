@@ -11,7 +11,7 @@
 
 ## Check Git's behavior by running Git
 
-Use `git check-ignore` as the reference for how a pattern should match:
+Use `git check-ignore` as the reference for how a pattern should match. Verify results with Git 2.52.0 or later:
 
 ```sh
 repo=$(mktemp -d) && git -C "$repo" init -q

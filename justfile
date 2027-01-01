@@ -42,6 +42,10 @@ test: _test_primary
 [group('Development')]
 test-all: _test_all
 
+# Run tests using Tox for a cross comparison.
+[group('Development')]
+test-cross: _test_cross
+
 # Run tests using Tox for just documentation.
 [group('Development')]
 test-docs: _test_docs
@@ -114,6 +118,9 @@ _check_pyright:
 
 _test_all:
 	{{cpy_run}} tox
+
+_test_cross:
+	{{cpy_run}} tox -e py39,py314,py314-hyperscan,py314-re2,docs
 
 _test_docs:
 	{{cpy_run}} tox -e docs

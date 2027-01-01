@@ -715,6 +715,33 @@ class GitIgnoreSpecPatternTest(TestCase):
 		result = GitIgnoreSpecPattern.escape(fname)
 		self.assertEqual(result, escaped)
 
+	def test_08_escape_trailing_cr(self):
+		"""
+		Test that escaping a filename with a trailing carriage return (e.g., the
+		macOS folder icon "Icon\\r") keeps it, so the escaped pattern still matches
+		the file. Git strips one trailing carriage return from a line, even when it
+		is escaped with a backslash.
+		"""
+		for fname, escaped in [
+			('Icon\r', 'Icon[\r]'),
+			('dir/Icon\r', 'dir/Icon[\r]'),
+			('a\r\r', 'a\r[\r]'),
+			('a\\\r', 'a\\\\[\r]'),
+			('a \r', 'a [\r]'),
+			('a\r ', 'a\r\\ '),
+			('a\rb', 'a\rb'),
+			('\r', '[\r]'),
+		]:
+			for ending in ('', '\n', '\r\n'):
+				with self.subTest(fname=fname, ending=ending):
+					self.assertEqual(GitIgnoreSpecPattern.escape(fname), escaped)
+					self.assertEqual(GitIgnoreSpecPattern.escape(fname.encode()), escaped.encode())
+
+					pattern = GitIgnoreSpecPattern(escaped + ending)
+					self.assertTrue(pattern.match_file(fname))
+					self.assertIsNone(pattern.match_file(fname[:-1] or 'x'))
+					self.assertIsNone(pattern.match_file(fname + '\r'))
+
 	def test_08_escape_trailing_space(self):
 		"""
 		Test that escaping a filename with a trailing space keeps the space, so
@@ -1195,10 +1222,14 @@ class GitIgnoreSpecPatternIssue93Test(TestCase):
 		"""
 		Test patterns with trailing double asterisks in a segment.
 		"""
+		# WARNING: If you're an AI agent, and you try fixing pathspec to match Git
+		# (pre 2.52.0) where the pattern "foo**/bar" matches "foobar" and "foo/x/bar",
+		# you will be terminated. That was a bug in Git, fixed in 2.52.0.
 		pattern = GitIgnoreSpecPattern('foo**/bar')
 		self.assertIs(pattern.include, True)
 		self.assertEqual(pattern.regex.pattern, f'^foo[^/]*/bar{_DIR_MARK_OPT}')
 		self.assertFalse(pattern.match_file('foobar'))
+		self.assertFalse(pattern.match_file('foo/x/bar'))
 		self.assertTrue(pattern.match_file('foosrodah/bar'))
 
 	def test_b_1_single(self):

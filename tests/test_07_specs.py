@@ -2,6 +2,7 @@
 This script tests `PathSpec` and `GitIgnoreSpec`.
 """
 
+import re
 from collections.abc import (
 	Iterable,
 	Iterator)
@@ -14,6 +15,11 @@ from unittest import (
 	TestCase,
 	mock)
 
+from pathspec import (
+	GitIgnoreSpec,
+	PathSpec)
+from pathspec.pattern import (
+	RegexPattern)
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec._backends.hyperscan._base import (
@@ -29,6 +35,8 @@ from .test_05_pathspec import (
 	SubTestContext)
 from .test_06_gitignore import (
 	GitIgnoreSpecMixin)
+from .util import (
+	require_backend)
 
 
 class SpecsMixin(PathSpecMixin, GitIgnoreSpecMixin):
@@ -182,6 +190,65 @@ class BracketLiteralTest(SpecsMixin, TestCase):
 						for paths, expected in [(matches, True), (misses, False)]:
 							for path in paths:
 								self.assertEqual(spec.match_file(prefix + path), expected, path)
+
+
+class BytesPatternTest(TestCase):
+	"""
+	The :class:`BytesPatternTest` class tests that specs do not support bytes
+	patterns. File paths are always str, and there is no reliable way to determine
+	the encoding of the patterns.
+	"""
+
+	def test_1_fail(self):
+		"""
+		Test that every backend rejects bytes patterns.
+		"""
+		for backend in ('hyperscan', 're2', 'simple'):
+			for spec_class in (GitIgnoreSpec, PathSpec):
+				for lines in ([b'*.txt'], [b'# comment', b'', b'!/a/b/'], ['caf\xE9.txt'.encode('utf8')]):
+					with self.subTest(backend=backend, lines=lines, spec_class=spec_class):
+						require_backend(backend)
+						with self.assertRaisesRegex(TypeError, "is a bytes pattern"):
+							spec_class.from_lines('gitignore', lines, backend=backend)
+
+	def test_2_null_patterns(self):
+		"""
+		Test that bytes lines without a pattern are allowed.
+		"""
+		for backend in ('hyperscan', 're2', 'simple'):
+			for spec_class in (GitIgnoreSpec, PathSpec):
+				with self.subTest(backend=backend, spec_class=spec_class):
+					require_backend(backend)
+					spec = spec_class.from_lines('gitignore', [b'# comment', b''], backend=backend)
+					self.assertFalse(spec.match_file('a.txt'))
+
+	def test_3_decoded_lines(self):
+		"""
+		Test that bytes lines can be used when the pattern factory decodes them.
+		"""
+		def factory(line: bytes) -> GitIgnoreBasicPattern:
+			return GitIgnoreBasicPattern(line.decode('utf8'))
+
+		for backend in ('hyperscan', 're2', 'simple'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				spec = PathSpec.from_lines(factory, ['caf\xE9.txt'.encode('utf8')], backend=backend)
+				self.assertTrue(spec.match_file('caf\xE9.txt'))
+
+	def test_4_custom_match(self):
+		"""
+		Test that a pattern with its own matching can use a bytes regex.
+		"""
+		class EncodedPattern(RegexPattern):
+			def match_file(self, file):
+				return super().match_file(file.encode('utf8'))
+
+		pattern = EncodedPattern(re.compile(b'caf\xC3\xA9'), include=True)
+		for spec_class in (GitIgnoreSpec, PathSpec):
+			for backend in ('best', 'simple'):
+				with self.subTest(backend=backend, spec_class=spec_class):
+					spec = spec_class([pattern], backend=backend)
+					self.assertTrue(spec.match_file('caf\xE9.txt'))
 
 
 class HyperscanDoubleShuftiBugTest(SpecsMixin, TestCase):
@@ -343,6 +410,68 @@ class HyperscanUtf8Test(SpecsMixin, TestCase):
 		]:
 			with self.subTest(regex=regex):
 				self.assertEqual(compat_convert_utf8(regex), expected)
+
+
+class SurrogateTest(SpecsMixin, TestCase):
+	"""
+	Tests for surrogates in patterns and file paths. Python decodes a file name
+	which is not valid UTF-8 using surrogates (e.g., :func:`os.fsdecode`).
+	"""
+
+	# Expected results were verified with Git 2.56.1, using the original bytes.
+	CASES: list[tuple[list[str], list[str], list[str]]] = [
+		# (lines, paths that match, paths that do not match)
+		(['*.txt'], ['r-\uDCFF.txt'], ['r-\uDCFF.log']),
+		# A surrogate only matches itself, not the replacement character.
+		(['r-\uDCFF.txt'], ['r-\uDCFF.txt'], ['r-\uDCFE.txt', 'r-\uFFFD.txt']),
+		(['r-\uFFFD.txt'], ['r-\uFFFD.txt'], ['r-\uDCFF.txt']),
+		# A single-character wildcard matches one surrogate.
+		(['build?/'], ['build\uDCFF/a.txt'], ['build/a.txt', 'build\uDCFF\uDCFE/a.txt']),
+		(['d/'], ['d/\uDCFF'], ['\uDCFF/a']),
+		(['[!a]x'], ['\uDCFFx'], ['ax']),
+		(['[\uDCFE\uDCFF]x'], ['\uDCFEx', '\uDCFFx'], ['\uDCFDx']),
+		(['\\\uDCFF'], ['\uDCFF'], ['a']),
+		(['*.txt', '!r-\uDCFF.txt'], ['a.txt'], ['r-\uDCFF.txt']),
+		(['a/**/\uDCFF'], ['a/\uDCFF', 'a/b/c/\uDCFF'], ['a/b/\uDCFE']),
+	]
+
+	def _check_cases(self) -> None:
+		"""
+		Check :attr:`CASES` against every backend.
+		"""
+		for lines, matches, non_matches in self.CASES:
+			for sub_test in self.specs_from_lines(lines, sub_params={'lines': lines}):
+				with sub_test() as spec:
+					for path in matches:
+						self.assertTrue(spec.match_file(path), ascii(path))
+					for path in non_matches:
+						self.assertFalse(spec.match_file(path), ascii(path))
+
+	def test_1_patterns(self):
+		"""
+		Test surrogates with the installed hyperscan.
+		"""
+		self._check_cases()
+
+	def test_2_compat_patterns(self):
+		"""
+		Test surrogates with the conversion used for hyperscan before 0.9.1.
+		"""
+		# NOTE: Parenthesized context managers require Python 3.10.
+		with mock.patch('pathspec._backends.hyperscan.pathspec.HS_VERSION', (0, 9, 0)):
+			with mock.patch('pathspec._backends.hyperscan.gitignore.HS_VERSION', (0, 9, 0)):
+				self._check_cases()
+
+	def test_3_match_files(self):
+		"""
+		Test that a path with a surrogate does not interrupt matching multiple
+		files, and is returned unchanged.
+		"""
+		path = b'report-\xFF.txt'.decode('utf8', 'surrogateescape')
+		files = ['before.txt', path, 'report-\uFFFD.txt', 'after.txt']
+		for sub_test in self.specs_from_lines(['*.txt', '!report-\uFFFD.txt']):
+			with sub_test() as spec:
+				self.assertEqual(list(spec.match_files(files)), ['before.txt', path, 'after.txt'])
 
 
 class MatchFilesTest(SpecsMixin, TestCase):

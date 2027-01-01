@@ -21,11 +21,16 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
+	_GLOBSTAR_ESCAPED,
+	_GLOBSTAR_INNER,
+	_GLOBSTAR_LEADING,
 	_GitIgnoreBasePattern,
 	_NeverMatchError,
 	_PosixClassError,
 	_RangeNotationError,
 	_TrailingBackslashError,
+	_atomize_globstars,
+	_can_backtrack_excessively,
 	_collapse_star_runs,
 	_has_ending_escape,
 	_split_pattern,
@@ -397,6 +402,7 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 		Returns the regular expression parts (:class:`list` of :class:`str`).
 		"""
 		# Build regular expression from pattern.
+		atomic = _can_backtrack_excessively(pattern_segs)
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
@@ -410,12 +416,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
-					out_parts.append('^(?s:.+/)?')
+					out_parts.append(_GLOBSTAR_LEADING)
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?s:/.+)?')
+					out_parts.append(_GLOBSTAR_INNER)
 					need_slash = True
 
 				else:
@@ -446,12 +452,12 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 					# EDGE CASE: Git does not match a root path with `**\` like it does
 					# `**`. A final `**\` is a trailing backslash, which is handled below
 					# as an invalid pattern.
-					out_parts.append('(?s:.+)')
+					out_parts.append(_GLOBSTAR_ESCAPED)
 
 				else:
 					# Match segment glob pattern.
 					# - EDGE CASE: Git discards patterns with invalid range notation.
-					out_parts.append(cls._translate_segment_glob(seg, errors))
+					out_parts.append(cls._translate_segment_glob(seg, errors, atomic))
 
 				if i == end:
 					# A pattern ending without a slash ('/') will match a file or a
@@ -460,5 +466,8 @@ class GitIgnoreSpecPattern(_GitIgnoreBasePattern):
 					out_parts.append(_DIR_MARK_OPT)
 
 				need_slash = True
+
+		if atomic:
+			out_parts = _atomize_globstars(out_parts)
 
 		return out_parts

@@ -19,11 +19,15 @@ from pathspec._typing import (
 from .base import (
 	GitIgnorePatternError,
 	_BYTES_ENCODING,
+	_GLOBSTAR_INNER,
+	_GLOBSTAR_LEADING,
 	_GitIgnoreBasePattern,
 	_NeverMatchError,
 	_PosixClassError,
 	_RangeNotationError,
 	_TrailingBackslashError,
+	_atomize_globstars,
+	_can_backtrack_excessively,
 	_collapse_star_runs,
 	_split_pattern,
 	_strip_ending_escape,
@@ -66,19 +70,25 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 			# directory. Remove the empty first segment to make the pattern relative
 			# to root.
 			del pattern_segs[0]
+			is_anchored = True
+		else:
+			is_anchored = False
 
-		elif len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1]):
+		# Remove any backslash escape that was paired with a slash (`\/`). This must
+		# run after the leading-slash check so `\/a` is not treated as `/a`, and
+		# before globstar normalization so `**\/` collapses with adjacent `**`
+		# segments.
+		for i in range(len(pattern_segs) - 1):
+			pattern_segs[i] = _strip_ending_escape(pattern_segs[i])
+
+		if not is_anchored and (
+			len(pattern_segs) == 1 or (len(pattern_segs) == 2 and not pattern_segs[1])
+		):
 			# A single segment pattern with or without a trailing slash ('/') will
 			# match any descendant path. This is equivalent to "**/{pattern}". Prepend
 			# double-asterisk segment to make pattern relative to root.
 			if pattern_segs[0] != '**':
 				pattern_segs.insert(0, '**')
-
-		else:
-			# A pattern without a beginning slash ('/') but contains at least one
-			# prepended directory (e.g., "dir/{pattern}") should match relative to the
-			# root directory. No segment modification is needed.
-			pass
 
 		if not pattern_segs:
 			# After normalization, we end up with no pattern at all. This must be
@@ -342,26 +352,23 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 		Returns the regular expression parts (:class:`list` of :class:`str`).
 		"""
 		# Build regular expression from pattern.
+		atomic = _can_backtrack_excessively(pattern_segs)
 		out_parts = []
 		need_slash = False
 		end = len(pattern_segs) - 1
 		for i, seg in enumerate(pattern_segs):
-			# Remove a backslash escape that was paired with a slash (`\/`).
-			if i < end:
-				seg = _strip_ending_escape(seg)
-
 			if seg == '**':
 				if i == 0:
 					# A normalized pattern beginning with double-asterisks ('**') will
 					# match any leading path segments.
 					# - NOTICE: '(?:^|/)' benchmarks slower using p15 (sm=0.9382,
 					#   hs=0.9966, re2=0.9337).
-					out_parts.append('^(?s:.+/)?')
+					out_parts.append(_GLOBSTAR_LEADING)
 
 				elif i < end:
 					# A pattern with inner double-asterisks ('**') will match multiple (or
 					# zero) inner path segments.
-					out_parts.append('(?s:/.+)?')
+					out_parts.append(_GLOBSTAR_INNER)
 					need_slash = True
 
 				else:
@@ -388,7 +395,7 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 
 				else:
 					# Match segment glob pattern.
-					out_parts.append(cls._translate_segment_glob(seg, errors))
+					out_parts.append(cls._translate_segment_glob(seg, errors, atomic))
 
 				if i == end:
 					if seg == '*':
@@ -404,6 +411,9 @@ class GitIgnoreBasicPattern(_GitIgnoreBasePattern):
 						out_parts.append(r'(?:/|\Z)')
 
 				need_slash = True
+
+		if atomic:
+			out_parts = _atomize_globstars(out_parts)
 
 		return out_parts
 

@@ -20,14 +20,26 @@ from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
 
-_END_ANCHOR_BYTES = re.compile(rb'\\.', re.DOTALL)
+_END_ANCHOR_BYTES = re.compile(
+	rb'\\.'
+	rb'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	rb'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
+	re.DOTALL,
+)
 """
-Regular expression to match an escaped character.
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
 """
 
-_END_ANCHOR_STR = re.compile(r'\\.', re.DOTALL)
+_END_ANCHOR_STR = re.compile(
+	r'\\.'
+	r'|\[\^?\]?(?:\\.|[^\]\\])*\]'
+	r'|\(\?>(?=\[\^/\]\*\?|\(\?s:\.\+\?/\)\?\?|\(\?s:\.\+\?\)/)',
+	re.DOTALL,
+)
 """
-Regular expression to match an escaped character.
+Regular expression to match an escaped character, a bracket expression, or the
+start of an atomic group from a gitignore pattern.
 """
 
 _ASCII_FLAGS = int(re.ASCII)
@@ -73,7 +85,38 @@ _INCOMPATIBLE_FLAGS = ~(
 The compile flags that the Hyperscan and RE2 backends do not support.
 """
 
+SURROGATES_TO_PRIVATE_USE = {
+	cp: 0x10F000 + (cp - 0xD800)
+	for cp in range(0xD800, 0xE000)
+}
+"""
+Maps each surrogate code point to a private-use code point (U+10F000 to
+U+10F7FF). See :func:`encode_utf8`.
+"""
+
 TPattern = TypeVar("TPattern", bound=Pattern)
+
+
+def encode_utf8(text: str) -> bytes:
+	"""
+	Encode the text as UTF-8 for a native backend. Surrogates are replaced with
+	private-use characters because they cannot be encoded as UTF-8.
+
+	Python decodes a file name which is not valid UTF-8 using surrogates (e.g.,
+	:func:`os.fsdecode`). RE2 and Hyperscan only match valid UTF-8, so the original
+	bytes cannot be restored. Each surrogate must still be matched as a single
+	character. This must be used on both regular expressions and file paths so
+	that they match each other.
+
+	*text* (:class:`str`) is the regular expression or file path.
+
+	Returns the encoded text (:class:`bytes`).
+	"""
+	try:
+		return text.encode('utf8')
+	except UnicodeEncodeError:
+		# Surrogates should be rare.
+		return text.translate(SURROGATES_TO_PRIVATE_USE).encode('utf8')
 
 
 def enumerate_patterns(
@@ -155,8 +198,14 @@ def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
 
 
 def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
-	"""
-	Translate Python's strict end anchor to the RE2 and Hyperscan spelling.
+	r"""
+	Translate the regular expression syntax which RE2 and Hyperscan do not support.
+
+	-	Python's strict end anchor (`\Z`) is spelled `\z`.
+
+	-	The atomic groups from gitignore patterns become regular groups. They do not
+		change what is matched, and neither engine backtracks. Any other atomic group
+		is kept, and rejected by the engine, because it could change what is matched.
 
 	*regex* (:class:`bytes` or :class:`str`) is the regular expression.
 
@@ -172,7 +221,7 @@ def translate_end_anchor(regex: Union[str, bytes]) -> Union[str, bytes]:
 
 def _sub_end_anchor_bytes(match: re.Match) -> bytes:
 	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
+	Replaces a token matched by :data:`_END_ANCHOR_BYTES`.
 
 	*match* (:class:`re.Match`) is the match object.
 
@@ -181,13 +230,15 @@ def _sub_end_anchor_bytes(match: re.Match) -> bytes:
 	val = match[0]
 	if val == rb'\Z':
 		return rb'\z'
+	elif val == rb'(?>':
+		return rb'(?:'
 	else:
 		return val
 
 
 def _sub_end_anchor_str(match: re.Match) -> str:
 	"""
-	Replaces Python's strict end anchor to the RE2 and Hyperscan spelling.
+	Replaces a token matched by :data:`_END_ANCHOR_STR`.
 
 	*match* (:class:`re.Match`) is the match object.
 
@@ -196,6 +247,8 @@ def _sub_end_anchor_str(match: re.Match) -> str:
 	val = match[0]
 	if val == r'\Z':
 		return r'\z'
+	elif val == r'(?>':
+		return r'(?:'
 	else:
 		return val
 

@@ -51,6 +51,17 @@ ESCAPED_SLASH_PATTERN_CASES: list[tuple[str, list[str], list[str]]] = [
 	(r'**\/b', ['a/b', 'a/x/b', 'a/b/child', 'b'], ['a/c']),
 	(r'***\/b', ['a/b', 'a/x/b', 'b'], ['a/c']),
 	(r'a/**\/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/x/b']),
+	(r'**\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'**\/**/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'***\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'/**\/**', ['a', 'a/b', 'a/b/c'], []),
+	(r'/**\/**/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'**\/', ['a/', 'a/b', 'a/b/c'], ['a']),
+	(r'**\/**\/b', ['b', 'a/b', 'a/x/b', 'a/b/child'], ['a/c']),
+	(r'**\/**/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'**/**\/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'/**\/**/b', ['b', 'a/b', 'a/x/b'], ['a/c']),
+	(r'a/**\/**\/b', ['a/b', 'a/x/b', 'a/x/y/b'], ['x/a/x/b', 'a/c']),
 ]
 """
 Escaped slash pattern test cases.
@@ -694,6 +705,33 @@ class GitIgnoreBasicPatternTest(GitIgnoreBasicMixin, TestCase):
 		result = GitIgnoreBasicPattern.escape(fname)
 		self.assertEqual(result, escaped)
 
+	def test_08_escape_trailing_cr(self):
+		"""
+		Test that escaping a filename with a trailing carriage return (e.g., the
+		macOS folder icon "Icon\\r") keeps it, so the escaped pattern still matches
+		the file. Git strips one trailing carriage return from a line, even when it
+		is escaped with a backslash.
+		"""
+		for fname, escaped in [
+			('Icon\r', 'Icon[\r]'),
+			('dir/Icon\r', 'dir/Icon[\r]'),
+			('a\r\r', 'a\r[\r]'),
+			('a\\\r', 'a\\\\[\r]'),
+			('a \r', 'a [\r]'),
+			('a\r ', 'a\r\\ '),
+			('a\rb', 'a\rb'),
+			('\r', '[\r]'),
+		]:
+			for ending in ('', '\n', '\r\n'):
+				with self.subTest(fname=fname, ending=ending):
+					self.assertEqual(GitIgnoreBasicPattern.escape(fname), escaped)
+					self.assertEqual(GitIgnoreBasicPattern.escape(fname.encode()), escaped.encode())
+
+					pattern = GitIgnoreBasicPattern(escaped + ending)
+					self.assertTrue(pattern.match_file(fname))
+					self.assertIsNone(pattern.match_file(fname[:-1] or 'x'))
+					self.assertIsNone(pattern.match_file(fname + '\r'))
+
 	def test_09_single_backslash_fail(self):
 		"""
 		Test a backslash on a line by itself.
@@ -1224,6 +1262,25 @@ class EscapedSlashTest(GitIgnoreBasicMixin, TestCase):
 				with self.subTest(line=line, errors=errors):
 					pattern = GitIgnoreBasicPattern(line, errors=errors)
 					self.assertIsNotNone(pattern.regex)
+
+		pattern = GitIgnoreBasicPattern(r'\/a')
+		self.assertIsNone(pattern.match_file('a'))
+		self.assertIsNone(pattern.match_file('x/a'))
+
+	def test_escaped_globstar_normalization(self):
+		"""
+		Tests that escaped slashes on globstar segments normalize the same as
+		unescaped slashes so duplicate globstars collapse and atomic groups apply.
+		"""
+		for escaped, plain in [
+			(r'a/**\/**\/b', 'a/**/b'),
+			(r'a/**\/b/**\/c/**\/d', 'a/**/b/**/c/**/d'),
+		]:
+			with self.subTest(escaped=escaped, plain=plain):
+				self.assertEqual(
+					GitIgnoreBasicPattern(escaped).regex,
+					GitIgnoreBasicPattern(plain).regex,
+				)
 
 	def test_pattern_matching(self):
 		for line, included, excluded in ESCAPED_SLASH_PATTERN_CASES:

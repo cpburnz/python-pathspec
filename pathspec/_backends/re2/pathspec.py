@@ -25,6 +25,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	enumerate_patterns,
 	is_native_compatible,
 	translate_end_anchor,
@@ -140,6 +141,12 @@ class Re2PsBackend(_Backend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
+
 			regex = translate_end_anchor(re_pattern.pattern)
 			regex = translate_regex_flags(regex, re_pattern.flags)
 
@@ -157,7 +164,7 @@ class Re2PsBackend(_Backend):
 					is_dir_pattern=False,
 				))
 
-			regex_set.Add(regex)
+			regex_set.Add(encode_utf8(regex))
 
 		# Compile patterns.
 		regex_set.Compile()
@@ -188,7 +195,7 @@ class Re2PsBackend(_Backend):
 		# - WARNING: According to the documentation on `RE2::Set::Match()`, there is
 		#   no guarantee matches will be produced in order! Later expressions have
 		#   higher priority.
-		match_ids: Optional[list[int]] = self._set.Match(file)  # type: ignore[assignment]
+		match_ids: Optional[list[int]] = self._set.Match(encode_utf8(file))  # type: ignore[assignment]
 		if not match_ids:
 			return (None, None)
 
