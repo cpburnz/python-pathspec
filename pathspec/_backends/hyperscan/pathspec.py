@@ -27,6 +27,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	enumerate_patterns,
 	is_native_compatible,
 	translate_end_anchor,
@@ -113,11 +114,19 @@ class HyperscanPsBackend(_Backend):
 		used by one scan at a time, so each thread needs its own.
 		"""
 
-		self._patterns: dict[int, RegexPattern] = dict(use_patterns)
+		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
 		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
+		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
+		patterns the backend was created from.
 		"""
+
+	def __reduce__(self) -> tuple[type[HyperscanPsBackend], tuple[tuple[RegexPattern, ...]]]:
+		"""
+		Support :mod:`pickle` and :func:`copy.deepcopy`. A
+		:class:`hyperscan.Database` can be neither pickled nor copied, so recreate
+		the backend from its patterns.
+		"""
+		return (self.__class__, (self._source_patterns,))
 
 	@staticmethod
 	def _init_db(
@@ -163,20 +172,21 @@ class HyperscanPsBackend(_Backend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
 
 			# Encode regex.
 			regex = translate_end_anchor(re_pattern.pattern)
 			regex = translate_regex_flags(regex, re_pattern.flags)
 
-			if isinstance(regex, bytes):
-				regex_bytes = regex
+			if HS_VERSION >= HS_VERSION_0_9_1:
+				regex_bytes = encode_utf8(regex)
 			else:
-				assert isinstance(regex, str), regex
-				if HS_VERSION >= HS_VERSION_0_9_1:
-					regex_bytes = regex.encode('utf8')
-				else:
-					# Convert unicode for older version of hyperscan.
-					regex_bytes = compat_convert_utf8(regex)
+				# Convert unicode for older version of hyperscan.
+				regex_bytes = compat_convert_utf8(regex)
 
 			if debug:
 				expr_data.append(HyperscanExprDebug(
@@ -244,9 +254,9 @@ class HyperscanPsBackend(_Backend):
 		# about 20% less time than by keyword. The arguments are: data,
 		# match_event_handler, flags, context, and scratch.
 		if HS_USE_VECTORED_MODE:
-			db.scan([file.encode('utf8')], self.__on_match, 0, out, scratch)
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, scratch)
 		else:
-			db.scan(file.encode('utf8'), self.__on_match, 0, out, scratch)
+			db.scan(encode_utf8(file), self.__on_match, 0, out, scratch)
 
 		out_include: Optional[bool]
 		out_index: Optional[int]

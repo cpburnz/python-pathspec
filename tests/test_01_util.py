@@ -2,9 +2,11 @@
 This script tests utility functions.
 """
 
+import copy
 import errno
 import os
 import os.path
+import pickle
 import shutil
 import tempfile
 import unittest
@@ -30,7 +32,10 @@ import pathspec.util
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec.util import (
+	CheckResult,
 	RecursivePathError,
+	TreeEntry,
+	append_dir_sep,
 	check_match_file,
 	detailed_match_files,
 	iter_tree_entries,
@@ -44,6 +49,59 @@ from tests.util import (
 	make_links,
 	mkfile,
 	ospath)
+
+
+class AppendDirSepTest(TestCase):
+	"""
+	Test :func:`.append_dir_sep`.
+	"""
+
+	def test_01_directory(self):
+		"""
+		A directory path gets a trailing separator appended.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			dir_path = Path(temp_dir) / 'build'
+			dir_path.mkdir()
+
+			self.assertEqual(
+				append_dir_sep(dir_path), str(dir_path) + os.sep)
+
+	def test_02_file(self):
+		"""
+		A file path is returned unchanged.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			file_path = Path(temp_dir) / 'build.txt'
+			mkfile(file_path)
+
+			self.assertEqual(append_dir_sep(file_path), str(file_path))
+
+	def test_03_missing_path(self):
+		"""
+		A path that does not exist is returned unchanged, so it is
+		treated as a file rather than a directory.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			missing_path = Path(temp_dir) / 'missing'
+
+			self.assertEqual(append_dir_sep(missing_path), str(missing_path))
+
+	def test_04_symlink_to_directory(self):
+		"""
+		A symlink to a directory gets a trailing separator appended.
+		"""
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['real'])
+			try:
+				make_links(temp_path, [('link', 'real')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+
+			link_path = temp_path / 'link'
+			self.assertEqual(
+				append_dir_sep(link_path), str(link_path) + os.sep)
 
 
 class CheckMatchFileTest(TestCase):
@@ -122,6 +180,40 @@ class CheckMatchFileTest(TestCase):
 		})
 
 
+class CheckResultTest(TestCase):
+	"""
+	The :class:`CheckResultTest` class tests the :class:`.CheckResult` class.
+	"""
+
+	results: ClassVar[list[CheckResult]] = [
+		CheckResult('a.txt', True, 0),
+		CheckResult(PurePath('b.bin'), None, None),
+	]
+	"""
+	*results* (:class:`list` of :class:`.CheckResult`) contains the results to
+	test.
+	"""
+
+	def test_01_copy(self):
+		"""
+		Test copying a result.
+		"""
+		for result in self.results:
+			for copy_func in (copy.copy, copy.deepcopy):
+				with self.subTest(result=result, copy_func=copy_func.__name__):
+					self.assertEqual(copy_func(result), result)
+
+	def test_02_pickle(self):
+		"""
+		Test pickling a result.
+		"""
+		for result in self.results:
+			for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+				with self.subTest(result=result, protocol=protocol):
+					data = pickle.dumps(result, protocol=protocol)
+					self.assertEqual(pickle.loads(data), result)
+
+
 class DetailedMatchFilesTest(TestCase):
 	"""
 	Test inclusion and exclusion bookkeeping for detailed matches.
@@ -153,6 +245,15 @@ class DetailedMatchFilesTest(TestCase):
 	def test_negation_removes_previous_match(self):
 		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', '!notes.txt']))
 		self.assertEqual(detailed_match_files(patterns, ['notes.txt']), {})
+
+	def test_all_matches_keeps_every_matching_pattern(self):
+		patterns = list(map(GitIgnoreBasicPattern, ['*.txt', 'notes.txt']))
+
+		results = detailed_match_files(patterns, ['notes.txt'], True)
+		self.assertEqual(results['notes.txt'].patterns, patterns)
+
+		results = detailed_match_files(patterns, ['notes.txt'], False)
+		self.assertEqual(results['notes.txt'].patterns, [patterns[-1]])
 
 
 class InteriorPathNormalizationTest(TestCase):
@@ -1197,3 +1298,76 @@ class RecursionErrorDeprecationTest(TestCase):
 
 		self.assertNotIn('RecursionError', namespace)
 		self.assertNotIn('RecursionError', pathspec.__all__)
+
+
+class TreeEntryTest(TestCase):
+	"""
+	Test :class:`.TreeEntry` file-type and stat accessors.
+	"""
+
+	def _get_entry(self, temp_path: Path, name: str) -> TreeEntry:
+		"""
+		Get the entry for the top-level node from :func:`.iter_tree_entries`.
+		"""
+		entries = {entry.path: entry for entry in iter_tree_entries(temp_path)}
+		return entries[name]
+
+	def test_01_file(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			(temp_path / 'a.txt').write_bytes(b'abc')
+			entry = self._get_entry(temp_path, 'a.txt')
+
+			self.assertTrue(entry.is_file())
+			self.assertTrue(entry.is_file(follow_links=False))
+			self.assertFalse(entry.is_dir())
+			self.assertFalse(entry.is_symlink())
+			# NOTICE: Do not compare "st_ino" to `os.stat()`. On Windows, it is always 0
+			# for stat results from `os.scandir()`.
+			self.assertEqual(entry.stat().st_size, 3)
+			self.assertEqual(entry.stat(follow_links=False).st_size, 3)
+
+	def test_02_directory(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['sub'])
+			entry = self._get_entry(temp_path, 'sub')
+
+			self.assertTrue(entry.is_dir())
+			self.assertFalse(entry.is_file())
+			self.assertFalse(entry.is_symlink())
+
+	def test_03_symlink_to_file(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_files(temp_path, ['a.txt'])
+			try:
+				make_links(temp_path, [('link.txt', 'a.txt')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+			entry = self._get_entry(temp_path, 'link.txt')
+
+			self.assertTrue(entry.is_symlink())
+			# Following the link sees the target file; not following it
+			# sees the link itself, which is not a regular file.
+			self.assertTrue(entry.is_file())
+			self.assertFalse(entry.is_file(follow_links=False))
+			self.assertFalse(entry.is_dir())
+			self.assertNotEqual(
+				entry.stat().st_ino,
+				entry.stat(follow_links=False).st_ino)
+
+	def test_04_symlink_to_directory(self):
+		with tempfile.TemporaryDirectory() as temp_dir:
+			temp_path = Path(temp_dir)
+			make_dirs(temp_path, ['sub'])
+			try:
+				make_links(temp_path, [('link', 'sub')])
+			except OSError as e:
+				self.skipTest(f"Cannot create symlink: {e}")
+			entry = self._get_entry(temp_path, 'link')
+
+			self.assertTrue(entry.is_symlink())
+			self.assertTrue(entry.is_dir())
+			self.assertFalse(entry.is_dir(follow_links=False))
+			self.assertFalse(entry.is_file())
