@@ -140,6 +140,12 @@ class Re2PsBackend(_Backend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
+
 			regex = translate_end_anchor(re_pattern.pattern)
 			regex = translate_regex_flags(regex, re_pattern.flags)
 

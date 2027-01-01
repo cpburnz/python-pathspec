@@ -16,6 +16,7 @@ API changes:
 - `GitIgnoreBasicPattern` raises `GitIgnorePatternError` instead of `re.error` for invalid range notation (e.g., `[z-a]`).
 - A POSIX class next to a '-' in a gitignore bracket expression (e.g., `[[:digit:]-z]` or `[a-[:digit:]]`) is now invalid notation, like `[\d-z]` in Python's `re`. With `errors='git'`, it is still handled the same way as Git.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
+- `PathSpec` and `GitIgnoreSpec` now raise `TypeError` when created with a `bytes` pattern. File paths are always `str`, so the simple backend always failed to match them with `bytes` patterns. They only worked with the re2 and hyperscan backends, and not reliably. Decode the patterns to `str` instead.
 
 New features:
 

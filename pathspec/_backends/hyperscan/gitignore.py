@@ -11,8 +11,7 @@ from collections.abc import (
 from typing import (
 	Any,
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
-	Optional,  # Replaced by `X | None` in 3.10.
-	Union)  # Replaced by `X | Y` in 3.10.
+	Optional)  # Replaced by `X | None` in 3.10.
 
 try:
 	import hyperscan
@@ -23,7 +22,6 @@ from pathspec.pattern import (
 	RegexPattern)
 from pathspec.patterns.gitignore.spec import (
 	GitIgnoreSpecPattern,
-	_BYTES_ENCODING,
 	_DIR_MARK_CG,
 	_DIR_MARK_OPT)
 from pathspec._typing import (
@@ -130,32 +128,31 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
+
 			regex = re_pattern.pattern
 
-			use_regexes: list[tuple[Union[str, bytes], bool]] = []
+			use_regexes: list[tuple[str, bool]] = []
 			if isinstance(pattern, GitIgnoreSpecPattern):
 				# GitIgnoreSpecPattern uses capture groups for its directory marker but
 				# Hyperscan does not support capture groups. Handle this scenario.
-				regex_str: str
-				if isinstance(regex, str):
-					regex_str = regex
-				else:
-					assert isinstance(regex, bytes), regex
-					regex_str = regex.decode(_BYTES_ENCODING)
-
-				if _DIR_MARK_CG in regex_str:
+				if _DIR_MARK_CG in regex:
 					# Found directory marker.
-					if regex_str.endswith(_DIR_MARK_OPT):
+					if regex.endswith(_DIR_MARK_OPT):
 						# Regex has optional directory marker. Split regex into directory
 						# and file variants. The directory variant must require a child
 						# segment: without one the query *is* that directory, which is a
 						# direct match and not an excluded ancestor.
-						base_regex = regex_str[:-len(_DIR_MARK_OPT)]
+						base_regex = regex[:-len(_DIR_MARK_OPT)]
 						use_regexes.append((f'{base_regex}/(?s:.)', True))
 						use_regexes.append((rf'{base_regex}/?\z', False))
 					else:
 						# Remove capture group.
-						base_regex = regex_str.replace(_DIR_MARK_CG, '/')
+						base_regex = regex.replace(_DIR_MARK_CG, '/')
 						use_regexes.append((f'{base_regex}(?s:.)', True))
 						use_regexes.append((rf'{base_regex}\z', False))
 
@@ -166,15 +163,11 @@ class HyperscanGiBackend(HyperscanPsBackend):
 			for regex, is_dir_pattern in use_regexes:
 				regex = translate_end_anchor(regex)
 				regex = translate_regex_flags(regex, re_pattern.flags)
-				if isinstance(regex, bytes):
-					regex_bytes = regex
+				if HS_VERSION >= HS_VERSION_0_9_1:
+					regex_bytes = regex.encode('utf8')
 				else:
-					assert isinstance(regex, str), regex
-					if HS_VERSION >= HS_VERSION_0_9_1:
-						regex_bytes = regex.encode('utf8')
-					else:
-						# Convert unicode for older version of hyperscan.
-						regex_bytes = compat_convert_utf8(regex)
+					# Convert unicode for older version of hyperscan.
+					regex_bytes = compat_convert_utf8(regex)
 
 				if debug:
 					expr_data.append(HyperscanExprDebug(
