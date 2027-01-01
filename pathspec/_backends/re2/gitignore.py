@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import (
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
-	Optional,  # Replaced by `X | None` in 3.10.
-	Union)  # Replaced by `X | Y` in 3.10.
+	Optional)  # Replaced by `X | None` in 3.10.
 
 try:
 	import re2
@@ -20,7 +19,6 @@ from pathspec.pattern import (
 	RegexPattern)
 from pathspec.patterns.gitignore.spec import (
 	GitIgnoreSpecPattern,
-	_BYTES_ENCODING,
 	_DIR_MARK_CG,
 	_DIR_MARK_OPT)
 from pathspec._typing import (
@@ -92,31 +90,30 @@ class Re2GiBackend(Re2PsBackend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
+
 			regex = re_pattern.pattern
 
-			use_regexes: list[tuple[Union[str, bytes], bool]] = []
+			use_regexes: list[tuple[str, bool]] = []
 			if isinstance(pattern, GitIgnoreSpecPattern):
 				# GitIgnoreSpecPattern uses capture groups for its directory marker. Re2
 				# supports capture groups, but they cannot be utilized when using
 				# `re2.Set`. Handle this scenario.
-				regex_str: str
-				if isinstance(regex, str):
-					regex_str = regex
-				else:
-					assert isinstance(regex, bytes), regex
-					regex_str = regex.decode(_BYTES_ENCODING)
-
-				if _DIR_MARK_CG in regex_str:
+				if _DIR_MARK_CG in regex:
 					# Found directory marker.
-					if regex_str.endswith(_DIR_MARK_OPT):
+					if regex.endswith(_DIR_MARK_OPT):
 						# Regex has optional directory marker. Split regex into directory
 						# and file variants.
-						base_regex = regex_str[:-len(_DIR_MARK_OPT)]
+						base_regex = regex[:-len(_DIR_MARK_OPT)]
 						use_regexes.append((f'{base_regex}/', True))
 						use_regexes.append((f'{base_regex}$', False))
 					else:
 						# Remove capture group.
-						base_regex = regex_str.replace(_DIR_MARK_CG, '/')
+						base_regex = regex.replace(_DIR_MARK_CG, '/')
 						use_regexes.append((base_regex, True))
 
 			if not use_regexes:

@@ -10,8 +10,7 @@ from __future__ import annotations
 from dataclasses import (
 	dataclass)
 from typing import (
-	Optional,  # Replaced by `X | None` in 3.10.
-	Union)  # Replaced by `X | Y` in 3.10.
+	Optional)  # Replaced by `X | None` in 3.10.
 
 try:
 	import re2
@@ -91,7 +90,7 @@ class Re2RegexDebug(Re2RegexDat):
 	# The slots argument is not supported until Python 3.10.
 	__slots__ = ['regex']
 
-	regex: Union[str, bytes]
+	regex: str
 	"""
-	*regex* (:class:`str` or :class:`bytes`) is the regular expression.
+	*regex* (:class:`str`) is the regular expression.
 	"""

@@ -2,6 +2,7 @@
 This script tests `PathSpec` and `GitIgnoreSpec`.
 """
 
+import re
 from collections.abc import (
 	Iterable,
 	Iterator)
@@ -12,6 +13,11 @@ from unittest import (
 	TestCase,
 	mock)
 
+from pathspec import (
+	GitIgnoreSpec,
+	PathSpec)
+from pathspec.pattern import (
+	RegexPattern)
 from pathspec.patterns.gitignore.basic import (
 	GitIgnoreBasicPattern)
 from pathspec._backends.hyperscan._base import (
@@ -27,6 +33,8 @@ from .test_05_pathspec import (
 	SubTestContext)
 from .test_06_gitignore import (
 	GitIgnoreSpecMixin)
+from .util import (
+	require_backend)
 
 
 class SpecsMixin(PathSpecMixin, GitIgnoreSpecMixin):
@@ -180,6 +188,65 @@ class BracketLiteralTest(SpecsMixin, TestCase):
 						for paths, expected in [(matches, True), (misses, False)]:
 							for path in paths:
 								self.assertEqual(spec.match_file(prefix + path), expected, path)
+
+
+class BytesPatternTest(TestCase):
+	"""
+	The :class:`BytesPatternTest` class tests that specs do not support bytes
+	patterns. File paths are always str, and there is no reliable way to determine
+	the encoding of the patterns.
+	"""
+
+	def test_1_fail(self):
+		"""
+		Test that every backend rejects bytes patterns.
+		"""
+		for backend in ('hyperscan', 're2', 'simple'):
+			for spec_class in (GitIgnoreSpec, PathSpec):
+				for lines in ([b'*.txt'], [b'# comment', b'', b'!/a/b/'], ['caf\xE9.txt'.encode('utf8')]):
+					with self.subTest(backend=backend, lines=lines, spec_class=spec_class):
+						require_backend(backend)
+						with self.assertRaisesRegex(TypeError, "is a bytes pattern"):
+							spec_class.from_lines('gitignore', lines, backend=backend)
+
+	def test_2_null_patterns(self):
+		"""
+		Test that bytes lines without a pattern are allowed.
+		"""
+		for backend in ('hyperscan', 're2', 'simple'):
+			for spec_class in (GitIgnoreSpec, PathSpec):
+				with self.subTest(backend=backend, spec_class=spec_class):
+					require_backend(backend)
+					spec = spec_class.from_lines('gitignore', [b'# comment', b''], backend=backend)
+					self.assertFalse(spec.match_file('a.txt'))
+
+	def test_3_decoded_lines(self):
+		"""
+		Test that bytes lines can be used when the pattern factory decodes them.
+		"""
+		def factory(line: bytes) -> GitIgnoreBasicPattern:
+			return GitIgnoreBasicPattern(line.decode('utf8'))
+
+		for backend in ('hyperscan', 're2', 'simple'):
+			with self.subTest(backend=backend):
+				require_backend(backend)
+				spec = PathSpec.from_lines(factory, ['caf\xE9.txt'.encode('utf8')], backend=backend)
+				self.assertTrue(spec.match_file('caf\xE9.txt'))
+
+	def test_4_custom_match(self):
+		"""
+		Test that a pattern with its own matching can use a bytes regex.
+		"""
+		class EncodedPattern(RegexPattern):
+			def match_file(self, file):
+				return super().match_file(file.encode('utf8'))
+
+		pattern = EncodedPattern(re.compile(b'caf\xC3\xA9'), include=True)
+		for spec_class in (GitIgnoreSpec, PathSpec):
+			for backend in ('best', 'simple'):
+				with self.subTest(backend=backend, spec_class=spec_class):
+					spec = spec_class([pattern], backend=backend)
+					self.assertTrue(spec.match_file('caf\xE9.txt'))
 
 
 class HyperscanDoubleShuftiBugTest(SpecsMixin, TestCase):

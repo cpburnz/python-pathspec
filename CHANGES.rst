@@ -18,6 +18,7 @@ API changes:
 - The re2 and hyperscan backends now raise `ValueError` instead of `TypeError` for a pattern they cannot match (e.g., one that is not a `RegexPattern`). With the default "best" backend, such patterns use the simple backend instead.
 - `GitIgnoreSpec` no longer reports a directory as ignored by `*` or `**` when a later directory pattern re-includes it (e.g., `*` followed by `!*/`).
 - `GitIgnoreSpec` lets an include directory pattern override an earlier file pattern when it is the last directory pattern to match (e.g., `!*.py` followed by `*/` now matches `sub/b.py`).
+- `PathSpec` and `GitIgnoreSpec` now raise `TypeError` when created with a `bytes` pattern. File paths are always `str`, so the simple backend always failed to match them with `bytes` patterns. They only worked with the re2 and hyperscan backends, and not reliably. Decode the patterns to `str` instead.
 
 New features:
 
