@@ -921,6 +921,21 @@ class IterTreeTest(TestCase):
 		root = str(self.temp_dir).swapcase()
 		self.assertEqual(set(iter_tree_files(root, subdir=self.temp_dir)), {'a.txt'})
 
+	def test_03_subdir_5_rejects_symlink_outside_root(self):
+		"""
+		Reject a sub-directory that is a symbolic link to a directory
+		outside the root, even when links are not followed.
+		"""
+		self.require_symlink()
+		self.make_files(['a.txt'])
+		with tempfile.TemporaryDirectory() as outside_dir:
+			mkfile(Path(outside_dir) / 'secret.txt')
+			os.symlink(outside_dir, self.temp_dir / 'sub')
+			for traverse in (iter_tree_files, iter_tree_entries):
+				with self.subTest(traverse=traverse):
+					with self.assertRaises(ValueError):
+						list(traverse(self.temp_dir, follow_links=False, subdir='sub'))
+
 	def test_04_scan_missing_directory(self):
 		"""
 		Directory scan failures honor the error handler.

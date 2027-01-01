@@ -218,10 +218,18 @@ def _get_sub_path_safe(root: str, sub_dir: StrPath) -> str:
 	sub_abs = os.path.normpath(os.path.join(root, sub_dir))
 	if os.path.normcase(sub_abs) == os.path.normcase(root):
 		return ''
-	elif os.path.commonpath((root, sub_abs)) == root:
-		return os.path.relpath(sub_abs, root)
-	else:
+	elif os.path.commonpath((root, sub_abs)) != root:
 		raise ValueError(f"{sub_dir=!r} must be relative to {root=!r}.")
+
+	# A symbolic link inside the root can still point outside of it, so the
+	# lexical check above is not enough: the resolved sub-directory must
+	# also stay inside the resolved root.
+	root_real = os.path.normcase(os.path.realpath(root))
+	sub_real = os.path.normcase(os.path.realpath(sub_abs))
+	if sub_real != root_real and os.path.commonpath((root_real, sub_real)) != root_real:
+		raise ValueError(f"{sub_dir=!r} must be relative to {root=!r}.")
+
+	return os.path.relpath(sub_abs, root)
 
 
 def _is_iterable(value: Any) -> bool:
