@@ -3,6 +3,7 @@ This script tests :class:`.GitIgnoreSpec`.
 """
 
 import itertools
+import pickle
 from collections.abc import (
 	Iterable,
 	Iterator,
@@ -10,6 +11,8 @@ from collections.abc import (
 from contextlib import (
 	AbstractContextManager,
 	contextmanager)
+from copy import (
+	deepcopy)
 from functools import (
 	partial)
 from typing import (
@@ -44,6 +47,7 @@ from pathspec._typing import (
 from .test_04_gitignore_spec import (
 	ESCAPED_SLASH_PATTERN_CASES)
 from .util import (
+	check_files_in_threads,
 	debug_results,
 	get_includes,
 	require_backend,
@@ -473,6 +477,36 @@ class GitIgnoreSpecTest(GitIgnoreSpecMixin, TestCase):
 					'dirD/fileE',
 					'dirD/fileF',
 				}, debug)
+
+	def test_04_threads(self):
+		"""
+		Test checking files from multiple threads that share the spec.
+		"""
+		for sub_test in self.specs_from_lines([
+			'*.txt',
+			'!b.txt',
+			'build/',
+			'docs/**/*.md',
+		]):
+			with sub_test() as spec:
+				files = [
+					'a.txt',
+					'b.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+					'f.bin',
+				]
+
+				expected = [spec.check_file(__file) for __file in files]
+				debug = debug_results(spec, expected)
+				self.assertEqual(get_includes(expected), {
+					'a.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+				}, debug)
+
+				for results in check_files_in_threads(spec, files):
+					self.assertEqual(results, expected, debug)
 
 
 class GitIgnoreSpecIssue19Test(GitIgnoreSpecMixin, TestCase):
@@ -1491,3 +1525,30 @@ class EscapedSlashTest(GitIgnoreSpecMixin, TestCase):
 				result = spec.check_file('a/keep.txt')
 				self.assertIs(result.include, False)
 				self.assertEqual(result.index, 1)
+
+
+class GitIgnoreSpecCopyTest(TestCase):
+	"""
+	The :class:`GitIgnoreSpecCopyTest` class tests that a :class:`.GitIgnoreSpec` can be pickled
+	and deep copied with every backend.
+	"""
+
+	def test_1_pickle_and_deepcopy(self):
+		"""
+		Test that the copies give the same results as the original.
+		"""
+		files = ['a.log', 'keep.log', 'build/x', 'src/a.py']
+		for backend in ['simple', 're2', 'hyperscan']:
+			# Cover a spec whose backend has nothing to compile too.
+			for lines in [['*.log', '# comment', '!keep.log', 'build/'], []]:
+				with self.subTest(backend, lines=lines):
+					require_backend(backend)
+					spec = GitIgnoreSpec.from_lines(lines, backend=backend)
+					results = list(spec.check_files(files))
+
+					for copied in [
+						pickle.loads(pickle.dumps(spec)),
+						deepcopy(spec),
+					]:
+						self.assertEqual(copied, spec)
+						self.assertEqual(list(copied.check_files(files)), results)

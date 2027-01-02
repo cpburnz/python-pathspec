@@ -8,10 +8,11 @@ API. Its contents and structure are likely to change.
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import (
 	dataclass)
 from typing import (
-	Union,  # Replaced by `X | Y` in 3.10.
+	Optional,  # Replaced by `X | None` in 3.10.
 	cast)
 
 try:
@@ -23,6 +24,9 @@ except Exception:
 else:
 	HS_FLAGS = hyperscan.HS_FLAG_SINGLEMATCH | hyperscan.HS_FLAG_UTF8
 	HS_VERSION = cast(tuple[int, int, int], tuple(map(int, hyperscan.__version__.split('.')[:3])))  # type: ignore[attr-defined]
+
+from .._utils import (
+	SURROGATES_TO_PRIVATE_USE)
 
 _COMPAT_CONVERT_UNICODE = re.compile(r'\\(.)|([^\x00-\x7F])', re.DOTALL)
 """
@@ -91,7 +95,9 @@ def _encode_uchar(uchar: str) -> str:
 
 	Returns the encoded string (:class:`str`).
 	"""
+	# Surrogates must be encoded the same way as in file paths.
 	cp = ord(uchar)
+	cp = SURROGATES_TO_PRIVATE_USE.get(cp, cp)
 	if cp <= 0xFF:
 		return f'\\x{{{cp:02X}}}'
 	else:
@@ -162,7 +168,31 @@ class HyperscanExprDebug(HyperscanExprDat):
 	# The slots argument is not supported until Python 3.10.
 	__slots__ = ['regex']
 
-	regex: Union[str, bytes]
+	regex: str
 	"""
-	*regex* (:class:`str` or :class:`bytes`) is the regular expression.
+	*regex* (:class:`str`) is the regular expression.
 	"""
+
+
+class HyperscanThreadLocal(threading.local):
+	"""
+	The :class:`HyperscanThreadLocal` class stores the data each thread needs for
+	scanning. Python calls :meth:`__init__` again, with the same arguments, in each
+	thread which uses the instance.
+	"""
+
+	def __init__(self, db: Optional[hyperscan.Database]) -> None:  # type: ignore
+		"""
+		Initialize the :class:`HyperscanThreadLocal` instance for the current thread.
+
+		*db* (:class:`hyperscan.Database` or :data:`None`) is the Hyperscan database.
+		"""
+
+		self.scratch: Optional[hyperscan.Scratch] = (  # type: ignore
+			hyperscan.Scratch(db) if db is not None else None
+		)
+		"""
+		*scratch* (:class:`hyperscan.Scratch` or :data:`None`) is the Hyperscan
+		scratch space. It can only be used by one scan at a time, so each thread needs
+		its own.
+		"""

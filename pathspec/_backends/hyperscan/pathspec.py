@@ -26,6 +26,7 @@ from pathspec._typing import (
 	override)  # Added in 3.12.
 
 from .._utils import (
+	encode_utf8,
 	enumerate_patterns,
 	is_native_compatible,
 	translate_end_anchor,
@@ -40,6 +41,7 @@ from ._base import (
 	HS_VERSION_0_9_1,
 	HyperscanExprDat,
 	HyperscanExprDebug,
+	HyperscanThreadLocal,
 	compat_convert_utf8)
 
 
@@ -105,20 +107,25 @@ class HyperscanPsBackend(Backend):
 		expression data (:class:`:class:`HyperscanExprDat`).
 		"""
 
-		self._out: tuple[Optional[bool], int] = (None, -1)
+		self._local = HyperscanThreadLocal(db)
 		"""
-		*_out* (:class:`tuple`) stores the current match:
-
-		-	*0* (:class:`bool` or :data:`None`) is the match include.
-
-		-	*1* (:class:`int`) is the match index.
+		*_local* (:class:`HyperscanThreadLocal`) stores the Hyperscan scratch space of
+		each thread.
 		"""
 
-		self._patterns: dict[int, RegexPattern] = dict(use_patterns)
+		self._source_patterns: tuple[RegexPattern, ...] = tuple(patterns)
 		"""
-		*_patterns* (:class:`dict`) maps pattern index (:class:`int`) to pattern
-		(:class:`RegexPattern`).
+		*_source_patterns* (:class:`tuple` of :class:`.RegexPattern`) contains the
+		patterns the backend was created from.
 		"""
+
+	def __reduce__(self) -> tuple[type[HyperscanPsBackend], tuple[tuple[RegexPattern, ...]]]:
+		"""
+		Support :mod:`pickle` and :func:`copy.deepcopy`. A
+		:class:`hyperscan.Database` can be neither pickled nor copied, so recreate
+		the backend from its patterns.
+		"""
+		return (self.__class__, (self._source_patterns,))
 
 	@staticmethod
 	def _init_db(
@@ -164,20 +171,21 @@ class HyperscanPsBackend(Backend):
 			assert isinstance(pattern, RegexPattern), (pattern_index, pattern)
 			re_pattern = pattern.regex
 			assert re_pattern is not None, (pattern_index, pattern)
+			if not isinstance(re_pattern.pattern, str):
+				raise TypeError((
+					f"patterns[{pattern_index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
 
 			# Encode regex.
 			regex = translate_end_anchor(re_pattern.pattern)
 			regex = translate_regex_flags(regex, re_pattern.flags)
 
-			if isinstance(regex, bytes):
-				regex_bytes = regex
+			if HS_VERSION >= HS_VERSION_0_9_1:
+				regex_bytes = encode_utf8(regex)
 			else:
-				assert isinstance(regex, str), regex
-				if HS_VERSION >= HS_VERSION_0_9_1:
-					regex_bytes = regex.encode('utf8')
-				else:
-					# Convert unicode for older version of hyperscan.
-					regex_bytes = compat_convert_utf8(regex)
+				# Convert unicode for older version of hyperscan.
+				regex_bytes = compat_convert_utf8(regex)
 
 			if debug:
 				expr_data.append(HyperscanExprDebug(
@@ -230,14 +238,23 @@ class HyperscanPsBackend(Backend):
 			# match.
 			return (None, None)
 
-		self._out = (None, -1)
-		if HS_USE_VECTORED_MODE:
-			db.scan([file.encode('utf8')], match_event_handler=self.__on_match)
-		else:
-			db.scan(file.encode('utf8'), match_event_handler=self.__on_match)
+		# The current match is stored per call so that the backend can be used by
+		# multiple threads:
+		# - *0* (:class:`bool` or :data:`None`) is the match include.
+		# - *1* (:class:`int`) is the match index.
+		out: list[Any] = [None, -1]
 
+		# NOTICE: According to benchmarking, passing the arguments by position takes
+		# about 20% less time than by keyword. The arguments are: data,
+		# match_event_handler, flags, context, and scratch.
+		if HS_USE_VECTORED_MODE:
+			db.scan([encode_utf8(file)], self.__on_match, 0, out, self._local.scratch)
+		else:
+			db.scan(encode_utf8(file), self.__on_match, 0, out, self._local.scratch)
+
+		out_include: Optional[bool]
 		out_index: Optional[int]
-		out_include, out_index = self._out
+		out_include, out_index = out
 		if out_index == -1:
 			out_index = None
 
@@ -264,21 +281,23 @@ class HyperscanPsBackend(Backend):
 		_from: int,
 		_to: int,
 		_flags: int,
-		_context: Any,
+		out: Any,
 	) -> Optional[bool]:
 		"""
 		Called on each match.
 
 		*expr_id* (:class:`int`) is the expression id (index) of the matched
 		pattern.
+
+		*out* (:class:`list`) stores the current match (see :meth:`match_file`).
 		"""
 		# Store match.
 		# - WARNING: Hyperscan does not guarantee matches will be produced in order!
 		#   Later expressions have higher priority.
 		expr_dat = self._expr_data[expr_id]
 		index = expr_dat.index
-		prev_index = self._out[1]
-		if index > prev_index:
-			self._out = (expr_dat.include, index)
+		if index > out[1]:
+			out[0] = expr_dat.include
+			out[1] = index
 
 		return None

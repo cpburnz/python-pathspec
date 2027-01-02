@@ -4,6 +4,7 @@ This script tests :class:`.PathSpec`.
 
 import itertools
 import os
+import pickle
 import re
 import shutil
 import tempfile
@@ -14,6 +15,8 @@ from collections.abc import (
 from contextlib import (
 	AbstractContextManager,
 	contextmanager)
+from copy import (
+	deepcopy)
 from functools import (
 	partial)
 from pathlib import (
@@ -58,6 +61,7 @@ from .test_03_gitignore_basic import (
 	ESCAPED_SLASH_PATTERN_CASES)
 from .util import (
 	CheckResult,
+	check_files_in_threads,
 	debug_includes,
 	debug_results,
 	get_includes,
@@ -444,6 +448,27 @@ class PathSpecTest(PathSpecMixin, TestCase):
 				}, debug)
 
 				self.assertEqual(single_results, multi_results, debug)
+
+	def test_01_from_lines_blank_lines(self):
+		"""
+		Test that blank lines are kept as null patterns so that the index
+		reported by :meth:`.PathSpec.check_file` matches the line the
+		pattern came from, like comment and whitespace-only lines.
+		"""
+		lines = [
+			"",
+			"# comment",
+			" ",
+			"*.txt",
+		]
+		for spec in (
+			PathSpec.from_lines('gitignore', lines),
+			GitIgnoreSpec.from_lines(lines),
+		):
+			with self.subTest(spec=spec):
+				self.assertEqual(len(spec.patterns), len(lines))
+				result = spec.check_file("include.txt")
+				self.assertEqual(result, CheckResult("include.txt", True, 3))
 
 	def test_01_check_match_files(self):
 		"""
@@ -1114,6 +1139,36 @@ class PathSpecTest(PathSpecMixin, TestCase):
 			"PathSpec(patterns=[GitIgnoreBasicPattern(pattern='*.py', include=True)], backend='simple')",
 		)
 
+	def test_07_threads(self):
+		"""
+		Test checking files from multiple threads that share the path-spec.
+		"""
+		for sub_test in self.specs_from_lines('gitignore', [
+			'*.txt',
+			'!b.txt',
+			'build/',
+			'docs/**/*.md',
+		]):
+			with sub_test() as spec:
+				files = [
+					'a.txt',
+					'b.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+					'f.bin',
+				]
+
+				expected = [spec.check_file(__file) for __file in files]
+				debug = debug_results(spec, expected)
+				self.assertEqual(get_includes(expected), {
+					'a.txt',
+					'build/c.bin',
+					'docs/d/e.md',
+				}, debug)
+
+				for results in check_files_in_threads(spec, files):
+					self.assertEqual(results, expected, debug)
+
 
 class PathSpecIssue39Test(PathSpecMixin, TestCase):
 	"""
@@ -1624,3 +1679,30 @@ class EscapedSlashTest(PathSpecMixin, TestCase):
 				result = spec.check_file('a/keep.txt')
 				self.assertIs(result.include, False)
 				self.assertEqual(result.index, 1)
+
+
+class PathSpecCopyTest(TestCase):
+	"""
+	The :class:`PathSpecCopyTest` class tests that a :class:`.PathSpec` can be pickled
+	and deep copied with every backend.
+	"""
+
+	def test_1_pickle_and_deepcopy(self):
+		"""
+		Test that the copies give the same results as the original.
+		"""
+		files = ['a.log', 'keep.log', 'build/x', 'src/a.py']
+		for backend in ['simple', 're2', 'hyperscan']:
+			# Cover a spec whose backend has nothing to compile too.
+			for lines in [['*.log', '# comment', '!keep.log', 'build/'], []]:
+				with self.subTest(backend, lines=lines):
+					require_backend(backend)
+					spec = PathSpec.from_lines('gitignore', lines, backend=backend)
+					results = list(spec.check_files(files))
+
+					for copied in [
+						pickle.loads(pickle.dumps(spec)),
+						deepcopy(spec),
+					]:
+						self.assertEqual(copied, spec)
+						self.assertEqual(list(copied.check_files(files)), results)

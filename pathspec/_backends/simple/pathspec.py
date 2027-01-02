@@ -55,6 +55,16 @@ class SimplePsBackend(Backend):
 				patterns, filter=not no_filter, reverse=not no_reverse,
 			)
 		]
+		for index, include, regex, pattern in prepared_patterns:
+			if (
+				include is not None
+				and regex is not None
+				and not isinstance(regex.pattern, str)
+			):
+				raise TypeError((
+					f"patterns[{index}]={pattern!r} is a bytes pattern which is not "
+					f"supported. Decode it to str first."
+				))
 
 		self._is_reversed: bool = not no_reverse
 		"""

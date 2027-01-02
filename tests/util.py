@@ -7,8 +7,12 @@ import itertools
 import os
 import os.path
 import pathlib
+import sys
 from collections.abc import (
-	Iterable)
+	Iterable,
+	Sequence)
+from concurrent.futures import (
+	ThreadPoolExecutor)
 from random import (
 	Random)
 from typing import (
@@ -45,6 +49,40 @@ GitIgnoreErrorHint = Optional[Literal['git', 'legacy', 'null', 'raise']]
 """
 Type hint for the "errors" argument.
 """
+
+
+def check_files_in_threads(
+	spec: PathSpec,
+	files: Sequence[str],
+	repeat: int = 200,
+	threads: int = 4,
+) -> list[list[CheckResult[str]]]:
+	"""
+	Check the files repeatedly from multiple threads that share the path-spec.
+
+	*spec* (:class:`~pathspec.PathSpec`) is the path-spec.
+
+	*files* (:class:`~collections.abc.Sequence` of :class:`str`) contains the
+	files to check.
+
+	*repeat* (:class:`int`) is the number of times to check the files.
+
+	*threads* (:class:`int`) is the number of threads.
+
+	Returns the results (:class:`list` of :class:`~pathspec.util.CheckResult`) for
+	each time the files were checked.
+	"""
+	switch_interval = sys.getswitchinterval()
+	try:
+		# Switch threads often to make a race more likely.
+		sys.setswitchinterval(1e-6)
+		with ThreadPoolExecutor(max_workers=threads) as executor:
+			return list(executor.map(
+				lambda _: [spec.check_file(__file) for __file in files],
+				range(repeat),
+			))
+	finally:
+		sys.setswitchinterval(switch_interval)
 
 
 def debug_includes(spec: PathSpec, files: set[str], includes: set[str]) -> str:

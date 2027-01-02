@@ -16,6 +16,7 @@ API changes:
 - `GitIgnoreBasicPattern` raises `GitIgnorePatternError` instead of `re.error` for invalid range notation (e.g., `[z-a]`).
 - A POSIX class next to a '-' in a gitignore bracket expression (e.g., `[[:digit:]-z]` or `[a-[:digit:]]`) is now invalid notation, like `[\d-z]` in Python's `re`. With `errors='git'`, it is still handled the same way as Git.
 - Fixed many obscure edge cases to more closely match Git's behavior. Most were in `GitIgnoreSpec` / `GitIgnoreSpecPattern`, and some in `GitIgnoreBasicPattern`. Results may change subtly.
+- `PathSpec` and `GitIgnoreSpec` now raise `TypeError` when created with a `bytes` pattern. File paths are always `str`, so the simple backend always failed to match them with `bytes` patterns. They only worked with the re2 and hyperscan backends, and not reliably. Decode the patterns to `str` instead.
 
 New features:
 
@@ -68,10 +69,14 @@ Bug fixes:
 - `Pull #194`_: Escape a leading ':', '.' or '=' in gitignore bracket expressions.
 - `Issue #196`_: Hyperscan backend misses matches with hyperscan 0.7.23–0.9.1 (Vectorscan 5.4.12 bug).
 - `Pull #197`_: Skip inactive compiled expressions in `RegexPattern.match_file()`.
+- `Pull #206`_: The re2 and hyperscan backends now support surrogates in file paths and patterns (e.g., from `os.fsdecode()` on a file name which is not valid UTF-8) instead of raising `UnicodeEncodeError`.
 - `Pull #210`_: Escape a trailing carriage return in `GitIgnoreBasicPattern.escape()` and `GitIgnoreSpecPattern.escape()`.
 - `Pull #211`_: Support `None` for *pattern_factory* in `GitIgnoreSpec.from_lines()` when the arguments are in the reversed order (e.g., `GitIgnoreSpec.from_lines(None, lines)`).
 - `Pull #215`_: `GitIgnoreSpec.check_file()` and `.check_files()` no longer report a negated directory pattern as matching the files in that directory (e.g., `!a/` on `a/top.txt`).
+- `Pull #218`_: `PathSpec` and `GitIgnoreSpec` can be pickled and deep copied when they use the re2 or hyperscan backend.
+- `Pull #219`_: Make the hyperscan backends safe to use from multiple threads.
 - `Pull #220`_: Allow ``CheckResult`` to be copied and pickled.
+- `Issue #226`_ / `Pull #227`_: `PathSpec.from_lines()` and `GitIgnoreSpec.from_lines()` keep empty lines as null patterns, so `CheckResult.index` matches the position of the line. A custom *pattern_factory* now receives empty lines too.
 
 Improvements:
 
@@ -128,11 +133,16 @@ Improvements:
 .. _`Pull #194`: https://github.com/cpburnz/python-pathspec/pull/194
 .. _`Issue #196`: https://github.com/cpburnz/python-pathspec/issues/196
 .. _`Pull #197`: https://github.com/cpburnz/python-pathspec/pull/197
+.. _`Pull #206`: https://github.com/cpburnz/python-pathspec/pull/206
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
 .. _`Pull #215`: https://github.com/cpburnz/python-pathspec/pull/215
+.. _`Pull #218`: https://github.com/cpburnz/python-pathspec/pull/218
+.. _`Pull #219`: https://github.com/cpburnz/python-pathspec/pull/219
 .. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220
+.. _`Issue #226`: https://github.com/cpburnz/python-pathspec/issues/226
+.. _`Pull #227`: https://github.com/cpburnz/python-pathspec/pull/227
 
 
 1.1.1 (2026-04-26)
