@@ -128,6 +128,11 @@ because their compile options cannot be preserved when rebuilding the pattern.
 Patterns overriding ``match_file()`` also use "simple" during automatic backend
 selection and are rejected by explicit native backends.
 
+A backend from another package can be used with the ``backend_factory`` parameter.
+It is called with the compiled patterns, and must return a
+``pathspec.backend.Backend``. This is experimental, and may change in a future
+release.
+
 See `benchmarks_backends.md`_ for comparisons between native Python regular
 expressions and the optional backends.
 

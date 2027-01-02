@@ -41,10 +41,6 @@ pathspec.backend
 .. automodule:: pathspec.backend
 	:members:
 
-	.. autoclass:: _Backend
-		:show-inheritance:
-
-
 
 pathspec.pattern
 ----------------

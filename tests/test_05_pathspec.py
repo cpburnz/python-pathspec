@@ -39,8 +39,8 @@ from pathspec import (
 	PathSpec,
 	RegexPattern)
 from pathspec.backend import (
-	BackendNamesHint,
-	_Backend)
+	Backend,
+	BackendNamesHint)
 from pathspec._backends.hyperscan.pathspec import (
 	HyperscanPsBackend)
 from pathspec._backends.re2.pathspec import (
@@ -156,7 +156,7 @@ class PathSpecMixin(object):
 			sub_params = {}
 
 		configs: list[tuple[
-			str, BackendNamesHint, Optional[Callable[[Sequence[Pattern]], _Backend]]
+			str, BackendNamesHint, Optional[Callable[[Sequence[Pattern]], Backend]]
 		]] = []
 
 		# Simple backend, no optimizations.
@@ -236,7 +236,7 @@ class PathSpecMixin(object):
 							pattern_factory,
 							use_lines,
 							backend=_backend,
-							_test_backend_factory=_backend_factory,
+							backend_factory=_backend_factory,
 						)
 					except Exception:
 						has_error = True
@@ -1511,6 +1511,91 @@ class PathSpecIssue150Test(PathSpecMixin, TestCase):
 					self.assertTrue(spec.match_file(name))
 					self.assertFalse(spec.match_file('foo/'))
 					self.assertFalse(spec.match_file('foo/other'))
+
+
+class SuffixBackend(Backend):
+	"""
+	The :class:`SuffixBackend` class is a custom backend as another package could
+	define it. It only supports patterns such as "*.txt".
+	"""
+
+	def __init__(self, patterns: Sequence[Pattern]) -> None:
+		self.rules = [
+			(index, pattern.include, str(pattern.pattern).lstrip('!*'))
+			for index, pattern in enumerate(patterns)
+			if isinstance(pattern, RegexPattern)
+		]
+
+	def match_file(self, file: str) -> tuple[Optional[bool], Optional[int]]:
+		for index, include, suffix in reversed(self.rules):
+			if file.endswith(suffix):
+				return include, index
+
+		return None, None
+
+
+class BackendFactoryTest(TestCase):
+	"""
+	The :class:`BackendFactoryTest` class tests using a custom backend.
+	"""
+
+	def test_1_from_lines(self):
+		"""
+		Test that the custom backend does the matching.
+		"""
+		for spec_class in (PathSpec, GitIgnoreSpec):
+			with self.subTest(spec_class=spec_class):
+				spec = spec_class.from_lines(
+					'gitignore', ['*.txt', '!keep.txt'], backend_factory=SuffixBackend,
+				)
+				self.assertIsInstance(spec._backend, SuffixBackend)
+				self.assertEqual(list(spec.match_files(['a.txt', 'keep.txt', 'b.py'])), ['a.txt'])
+				self.assertEqual(spec.check_file('keep.txt').index, 1)
+
+	def test_2_init(self):
+		"""
+		Test that the factory receives the patterns of the path-spec.
+		"""
+		patterns = [GitIgnoreBasicPattern('*.txt')]
+		received = []
+
+		def factory(use_patterns: Sequence[Pattern]) -> Backend:
+			received.append(use_patterns)
+			return SuffixBackend(use_patterns)
+
+		spec = PathSpec(patterns, backend_factory=factory)
+		self.assertEqual(received, [patterns])
+		self.assertTrue(spec.match_file('a.txt'))
+
+	def test_3_add(self):
+		"""
+		Test that adding path-specs keeps the custom backend.
+		"""
+		for spec_class in (PathSpec, GitIgnoreSpec):
+			with self.subTest(spec_class=spec_class):
+				spec = spec_class.from_lines('gitignore', ['*.txt'], backend_factory=SuffixBackend)
+				other = spec_class.from_lines('gitignore', ['!keep.txt'])
+				combined = spec + other
+				spec += other
+				for result in (combined, combined + other, spec):
+					self.assertIsInstance(result._backend, SuffixBackend)
+					self.assertEqual(list(result.match_files(['a.txt', 'keep.txt'])), ['a.txt'])
+
+	def test_4_iadd_failure(self):
+		"""
+		Test that a failed factory leaves the original path-spec unchanged.
+		"""
+		def factory(patterns: Sequence[Pattern]) -> Backend:
+			if len(patterns) > 1:
+				raise ValueError("Too many patterns.")
+			return SuffixBackend(patterns)
+
+		spec = PathSpec.from_lines('gitignore', ['*.txt'], backend_factory=factory)
+		with self.assertRaisesRegex(ValueError, "Too many patterns."):
+			spec += PathSpec.from_lines('gitignore', ['!keep.txt'])
+
+		self.assertEqual(len(spec), 1)
+		self.assertTrue(spec.match_file('keep.txt'))
 
 
 class SuffixPattern(Pattern):

@@ -12,14 +12,15 @@ from collections.abc import (
 	Sequence)
 from typing import (
 	Callable,  # Replaced by `collections.abc.Callable` in 3.9.2.
+	Optional,  # Replaced by `X | None` in 3.10.
 	TypeVar,
 	Union,  # Replaced by `X | Y` in 3.10.
 	overload)
 
 from pathspec.backend import (
-	BackendNamesHint,
-	_Backend,
-	_TestBackendFactoryHint)
+	Backend,
+	BackendFactoryHint,
+	BackendNamesHint)
 from pathspec._backends.agg import (
 	make_gitignore_backend)
 from pathspec.pathspec import (
@@ -73,7 +74,7 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> Self:
 		...
 
@@ -85,7 +86,7 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 		pattern_factory: Union[str, type[Pattern], Callable[[AnyStr], Pattern], None] = None,
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> Self:
 		...
 
@@ -97,7 +98,7 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 		pattern_factory: Union[str, type[Pattern], Callable[[AnyStr], Pattern], None] = None,
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> Self:
 		"""
 		Compiles the pattern lines.
@@ -116,6 +117,12 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 		matching backend to use. Default is :data:`None` for "best" to use the best
 		available backend. Priority of backends is: "re2", "hyperscan", "simple".
 		The "simple" backend is always available.
+
+		*backend_factory* (:class:`~collections.abc.Callable` or :data:`None`)
+		optionally creates a custom backend, instead of using *backend*. It must
+		accept the compiled patterns (:class:`~collections.abc.Sequence` of
+		:class:`.Pattern`), and return the backend (:class:`.Backend`). This is
+		experimental.
 
 		Returns the :class:`GitIgnoreSpec` instance.
 		"""
@@ -148,7 +155,7 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 				f"results."
 			))  # TypeError
 
-		self = super().from_lines(use_factory, lines, backend=backend, _test_backend_factory=_test_backend_factory)  # type: ignore[arg-type,type-var]
+		self = super().from_lines(use_factory, lines, backend=backend, backend_factory=backend_factory)  # type: ignore[arg-type,type-var]
 		return self  # type: ignore[return-value]
 
 	@override
@@ -156,7 +163,7 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 	def _make_backend(
 		name: BackendNamesHint,
 		patterns: Sequence[Pattern],
-	) -> _Backend:
+	) -> Backend:
 		"""
 		.. warning:: This method is not part of the public API. It is subject to
 			change.
@@ -168,6 +175,6 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 		*patterns* (:class:`~collections.abc.Sequence` of :class:`.Pattern`)
 		contains the compiled patterns.
 
-		Returns the backend (:class:`._Backend`).
+		Returns the backend (:class:`.Backend`).
 		"""
 		return make_gitignore_backend(name, patterns)

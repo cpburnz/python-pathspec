@@ -34,7 +34,7 @@ def bench_hs_r1_block_closure(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanPsR1BlockClosureBackend,
+		backend_factory=HyperscanPsR1BlockClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -49,7 +49,7 @@ def bench_hs_r1_block_state(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanPsR1BlockStateBackend,
+		backend_factory=HyperscanPsR1BlockStateBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -64,7 +64,7 @@ def bench_hs_r1_stream_closure(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='hyperscan',
-		_test_backend_factory=HyperscanPsR1StreamClosureBackend,
+		backend_factory=HyperscanPsR1StreamClosureBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -111,7 +111,7 @@ def bench_sm_filtered(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimplePsBackend, no_reverse=True)
+		backend_factory=partial(SimplePsBackend, no_reverse=True)
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -126,7 +126,7 @@ def bench_sm_filtered_reversed(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=SimplePsBackend,
+		backend_factory=SimplePsBackend,
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -141,7 +141,7 @@ def bench_sm_unfiltered(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimplePsBackend, no_filter=True, no_reverse=True)
+		backend_factory=partial(SimplePsBackend, no_filter=True, no_reverse=True)
 	)
 	benchmark(run_match, spec, flit_files)
 
@@ -156,7 +156,7 @@ def bench_sm_unfiltered_reversed(
 		'gitwildmatch',
 		flit_gi_lines_all,
 		backend='simple',
-		_test_backend_factory=partial(SimplePsBackend, no_filter=True)
+		backend_factory=partial(SimplePsBackend, no_filter=True)
 	)
 	benchmark(run_match, spec, flit_files)
 

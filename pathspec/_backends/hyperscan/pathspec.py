@@ -19,7 +19,7 @@ except Exception:
 	hyperscan = None  # type: ignore[assignment]
 
 from pathspec.backend import (
-	_Backend)
+	Backend)
 from pathspec.pattern import (
 	RegexPattern)
 from pathspec._typing import (
@@ -45,7 +45,7 @@ from ._base import (
 	compat_convert_utf8)
 
 
-class HyperscanPsBackend(_Backend):
+class HyperscanPsBackend(Backend):
 	"""
 	The :class:`HyperscanPsBackend` class is the :module:`hyperscan`
 	implementation used by :class:`~pathspec.pathspec.PathSpec` for matching

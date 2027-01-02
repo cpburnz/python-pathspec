@@ -27,8 +27,8 @@ from unittest.mock import (
 	patch)
 
 from pathspec.backend import (
-	BackendNamesHint,
-	_Backend)
+	Backend,
+	BackendNamesHint)
 from pathspec._backends.hyperscan.gitignore import (
 	HyperscanGiBackend)
 from pathspec._backends.re2.gitignore import (
@@ -97,7 +97,7 @@ class GitIgnoreSpecMixin(object):
 			sub_params = {}
 
 		configs: list[tuple[
-			str, BackendNamesHint, Optional[Callable[[Sequence[Pattern]], _Backend]]
+			str, BackendNamesHint, Optional[Callable[[Sequence[Pattern]], Backend]]
 		]] = []
 
 		# Simple backend, no optimizations.
@@ -175,7 +175,7 @@ class GitIgnoreSpecMixin(object):
 						spec = GitIgnoreSpec.from_lines(
 							use_lines,
 							backend=_backend,
-							_test_backend_factory=_backend_factory,
+							backend_factory=_backend_factory,
 						)
 					except Exception:
 						has_error = True
