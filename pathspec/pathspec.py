@@ -234,6 +234,7 @@ class PathSpec(Generic[TPattern_co]):
 		root: StrPath,
 		on_error: Optional[Callable[[OSError], None]] = None,
 		follow_links: Optional[bool] = None,
+		subdir: Optional[StrPath] = None,
 	) -> Iterator[CheckResult[str]]:
 		"""
 		Walks the specified root path for all files and checks them against this
@@ -251,15 +252,20 @@ class PathSpec(Generic[TPattern_co]):
 		symbolic links that resolve to directories. Default is :data:`None` for
 		:data:`True`.
 
-		*negate* (:class:`bool` or :data:`None`) is whether to negate the match
-		results of the patterns. If :data:`True`, a pattern matching a file will
-		exclude the file rather than include it. Default is :data:`None` for
-		:data:`False`.
+		*subdir* (:class:`str`, :class:`os.PathLike`, or :data:`None`) is a sub
+		directory of *root* to constrain searching to. If a relative path, it is
+		treated as relative to *root*. If an absolute path, it must be a descendant
+		of *root*. Default is :data:`None` to search the entire *root* directory
+		tree.
+		Matched paths remain relative to *root*, so patterns are still matched
+		against paths relative to *root*.
 
 		Returns an :class:`~collections.abc.Iterator` yielding each file check
 		result (:class:`.CheckResult`).
 		"""
-		files = util.iter_tree_files(root, on_error=on_error, follow_links=follow_links)
+		files = util.iter_tree_files(
+			root, on_error=on_error, follow_links=follow_links, subdir=subdir,
+		)
 		yield from self.check_files(files)
 
 	@overload
@@ -488,6 +494,7 @@ class PathSpec(Generic[TPattern_co]):
 		root: StrPath,
 		on_error: Optional[Callable[[OSError], None]] = None,
 		follow_links: Optional[bool] = None,
+		subdir: Optional[StrPath] = None,
 		*,
 		negate: Optional[bool] = None,
 	) -> Iterator[TreeEntry]:
@@ -507,6 +514,14 @@ class PathSpec(Generic[TPattern_co]):
 		symbolic links that resolve to directories. Default is :data:`None` for
 		:data:`True`.
 
+		*subdir* (:class:`str`, :class:`os.PathLike`, or :data:`None`) is a sub
+		directory of *root* to constrain searching to. If a relative path, it is
+		treated as relative to *root*. If an absolute path, it must be a descendant
+		of *root*. Default is :data:`None` to search the entire *root* directory
+		tree.
+		Matched paths remain relative to *root*, so patterns are still matched
+		against paths relative to *root*.
+
 		*negate* (:class:`bool` or :data:`None`) is whether to negate the match
 		results of the patterns. If :data:`True`, a pattern matching a file will
 		exclude the file rather than include it. Default is :data:`None` for
@@ -515,7 +530,9 @@ class PathSpec(Generic[TPattern_co]):
 		Returns the matched files (:class:`~collections.abc.Iterator` of
 		:class:`.TreeEntry`).
 		"""
-		entries = util.iter_tree_entries(root, on_error=on_error, follow_links=follow_links)
+		entries = util.iter_tree_entries(
+			root, on_error=on_error, follow_links=follow_links, subdir=subdir,
+		)
 		yield from self.match_entries(entries, negate=negate)
 
 	# NOTICE: The deprecation warning was only added in 1.0.0 (from 2026-01-05).
@@ -535,6 +552,7 @@ class PathSpec(Generic[TPattern_co]):
 		root: StrPath,
 		on_error: Optional[Callable[[OSError], None]] = None,
 		follow_links: Optional[bool] = None,
+		subdir: Optional[StrPath] = None,
 		*,
 		negate: Optional[bool] = None,
 	) -> Iterator[str]:
@@ -554,6 +572,14 @@ class PathSpec(Generic[TPattern_co]):
 		symbolic links that resolve to directories. Default is :data:`None` for
 		:data:`True`.
 
+		*subdir* (:class:`str`, :class:`os.PathLike`, or :data:`None`) is a sub
+		directory of *root* to constrain searching to. If a relative path, it is
+		treated as relative to *root*. If an absolute path, it must be a descendant
+		of *root*. Default is :data:`None` to search the entire *root* directory
+		tree.
+		Matched paths remain relative to *root*, so patterns are still matched
+		against paths relative to *root*.
+
 		*negate* (:class:`bool` or :data:`None`) is whether to negate the match
 		results of the patterns. If :data:`True`, a pattern matching a file will
 		exclude the file rather than include it. Default is :data:`None` for
@@ -561,5 +587,7 @@ class PathSpec(Generic[TPattern_co]):
 
 		Returns the matched files (:class:`~collections.abc.Iterable` of :class:`str`).
 		"""
-		files = util.iter_tree_files(root, on_error=on_error, follow_links=follow_links)
+		files = util.iter_tree_files(
+			root, on_error=on_error, follow_links=follow_links, subdir=subdir,
+		)
 		yield from self.match_files(files, negate=negate)
