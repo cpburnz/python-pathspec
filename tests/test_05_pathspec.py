@@ -1129,6 +1129,48 @@ class PathSpecTest(PathSpecMixin, TestCase):
 					'Y/Z/c.txt',
 				])), debug)
 
+	def test_05_match_tree_subdir(self):
+		"""
+		Test constraining tree traversal to a subdirectory of the root. The
+		patterns remain relative to the root, not the subdirectory.
+		"""
+		for sub_test in self.specs_from_lines('gitignore', [
+			'/X/*.txt',
+			'!b.txt',
+		]):
+			with sub_test() as spec:
+				self.make_dirs([
+					'X',
+					'Y',
+				])
+				self.make_files(map(ospath, [
+					'X/a.txt',
+					'X/b.txt',
+					'X/c.py',
+					'Y/d.txt',
+				]))
+
+				includes = set(spec.match_tree_files(self.temp_dir, subdir='X'))
+				self.assertEqual(includes, {ospath('X/a.txt')})
+
+				entries = spec.match_tree_entries(self.temp_dir, subdir='X')
+				self.assertEqual(
+					get_paths_from_entries(entries), {ospath('X/a.txt')},
+				)
+
+				results = {
+					result.file: result.include
+					for result in spec.check_tree_files(self.temp_dir, subdir='X')
+				}
+				self.assertEqual(results, {
+					ospath('X/a.txt'): True,
+					ospath('X/b.txt'): False,
+					ospath('X/c.py'): None,
+				})
+
+				with self.assertRaises(ValueError):
+					list(spec.match_tree_files(self.temp_dir, subdir='..'))
+
 	def test_06_repr(self):
 		"""
 		Test the path-spec debug representation.
