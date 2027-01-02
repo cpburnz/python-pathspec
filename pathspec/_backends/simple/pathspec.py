@@ -12,7 +12,7 @@ from typing import (
 	Optional)  # Replaced by `X | None` in 3.10.
 
 from pathspec.backend import (
-	_Backend)
+	Backend)
 from pathspec.pattern import (
 	Pattern,
 	RegexPattern)
@@ -23,7 +23,7 @@ from .._utils import (
 	enumerate_patterns)
 
 
-class SimplePsBackend(_Backend):
+class SimplePsBackend(Backend):
 	"""
 	The :class:`SimplePsBackend` class is the default (or simple) implementation
 	used by :class:`~pathspec.pathspec.PathSpec` for matching files.

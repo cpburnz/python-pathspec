@@ -20,6 +20,7 @@ API changes:
 New features:
 
 - `Issue #126`_: `.iter_tree_files()` / `.iter_tree_entries()` methods now have a *subdir* parameter to allow traversing only part of the tree.
+- `Issue #214`_: Added *backend_factory* parameter to `PathSpec` and `GitIgnoreSpec` to use a custom backend, and `pathspec.backend.Backend` as its base class. Both are experimental.
 
 Bug fixes:
 
@@ -113,6 +114,7 @@ Improvements:
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
+.. _`Issue #214`: https://github.com/cpburnz/python-pathspec/issues/214
 .. _`Pull #218`: https://github.com/cpburnz/python-pathspec/pull/218
 .. _`Pull #219`: https://github.com/cpburnz/python-pathspec/pull/219
 .. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220

@@ -29,9 +29,9 @@ recommendation.
 
 from pathspec import util
 from pathspec.backend import (
-	BackendNamesHint,
-	_Backend,
-	_TestBackendFactoryHint)
+	Backend,
+	BackendFactoryHint,
+	BackendNamesHint)
 from pathspec._backends.agg import (
 	make_pathspec_backend)
 from pathspec.pattern import (
@@ -63,7 +63,7 @@ class PathSpec(Generic[TPattern_co]):
 		patterns: Union[Sequence[TPattern_co], Iterable[TPattern_co]],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> None:
 		"""
 		Initializes the :class:`.PathSpec` instance.
@@ -78,6 +78,13 @@ class PathSpec(Generic[TPattern_co]):
 		The "simple" backend is always available. Automatic selection uses "simple"
 		when any pattern is not a :class:`.RegexPattern`. Native backends only
 		support regular expressions.
+
+		*backend_factory* (:class:`~collections.abc.Callable` or :data:`None`)
+		optionally creates a custom backend, instead of using *backend*. It must
+		accept the compiled patterns (:class:`~collections.abc.Sequence` of
+		:class:`.Pattern`), and return the backend (:class:`.Backend`). It is also
+		used to create the backend again when path-specs are added together. This is
+		experimental.
 		"""
 		if isinstance(patterns, Sequence):
 			use_patterns = patterns
@@ -85,23 +92,30 @@ class PathSpec(Generic[TPattern_co]):
 			use_patterns = list(patterns)
 
 		if backend is None:
-			backend = 'best'
+			backend = 'best' if backend_factory is None else 'factory'
 
 		backend_name = cast(BackendNamesHint, backend)
-		if _test_backend_factory is not None:
-			use_backend = _test_backend_factory(use_patterns)
+		if backend_factory is not None:
+			use_backend = backend_factory(use_patterns)
 		else:
 			use_backend = self._make_backend(backend_name, use_patterns)
 
-		self._backend: _Backend = use_backend
+		self._backend: Backend = use_backend
 		"""
-		*_backend* (:class:`._Backend`) is the pattern (regular expression) matching
+		*_backend* (:class:`.Backend`) is the pattern (regular expression) matching
 		backend.
+		"""
+
+		self._backend_factory: Optional[BackendFactoryHint] = backend_factory
+		"""
+		*_backend_factory* (:class:`~collections.abc.Callable` or :data:`None`)
+		creates the custom backend.
 		"""
 
 		self._backend_name: BackendNamesHint = backend_name
 		"""
-		*_backend_name* (:class:`str`) is the name of backend to use.
+		*_backend_name* (:class:`str`) is the name of backend to use. This is
+		"factory" when only *backend_factory* was given.
 		"""
 
 		self.patterns: Sequence[TPattern_co] = use_patterns
@@ -122,7 +136,11 @@ class PathSpec(Generic[TPattern_co]):
 		:class:`PathSpec` instances.
 		"""
 		if isinstance(other, PathSpec):
-			return self.__class__([*self.patterns, *other.patterns], backend=self._backend_name)
+			return self.__class__(
+				[*self.patterns, *other.patterns],
+				backend=self._backend_name,
+				backend_factory=self._backend_factory,
+			)
 		else:
 			return NotImplemented
 
@@ -144,7 +162,11 @@ class PathSpec(Generic[TPattern_co]):
 		"""
 		if isinstance(other, PathSpec):
 			patterns = [*self.patterns, *other.patterns]
-			backend = self._make_backend(self._backend_name, patterns)
+			if self._backend_factory is not None:
+				backend = self._backend_factory(patterns)
+			else:
+				backend = self._make_backend(self._backend_name, patterns)
+
 			self.patterns = patterns
 			self._backend = backend
 			return self
@@ -247,7 +269,7 @@ class PathSpec(Generic[TPattern_co]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> PathSpec[GitIgnoreBasicPattern]:
 		...
 
@@ -259,7 +281,7 @@ class PathSpec(Generic[TPattern_co]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> PathSpec[Pattern]:
 		...
 
@@ -271,7 +293,7 @@ class PathSpec(Generic[TPattern_co]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> PathSpec[TPattern]:
 		...
 
@@ -283,7 +305,7 @@ class PathSpec(Generic[TPattern_co]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> PathSpec[TPattern]:
 		...
 
@@ -294,7 +316,7 @@ class PathSpec(Generic[TPattern_co]):
 		lines: Iterable[AnyStr],
 		*,
 		backend: Union[BackendNamesHint, str, None] = None,
-		_test_backend_factory: _TestBackendFactoryHint = None,
+		backend_factory: Optional[BackendFactoryHint] = None,
 	) -> Self:
 		"""
 		Compiles the pattern lines.
@@ -314,6 +336,12 @@ class PathSpec(Generic[TPattern_co]):
 		use the best available backend. Priority of backends is: "re2", "hyperscan",
 		"simple". The "simple" backend is always available.
 
+		*backend_factory* (:class:`~collections.abc.Callable` or :data:`None`)
+		optionally creates a custom backend, instead of using *backend*. It must
+		accept the compiled patterns (:class:`~collections.abc.Sequence` of
+		:class:`.Pattern`), and return the backend (:class:`.Backend`). This is
+		experimental.
+
 		Returns the :class:`PathSpec` instance.
 		"""
 		use_factory: Callable[[AnyStr], Pattern]
@@ -327,15 +355,15 @@ class PathSpec(Generic[TPattern_co]):
 		if not _is_iterable(lines):
 			raise TypeError(f"lines:{lines!r} is not an iterable.")
 
-		patterns = [use_factory(__line) for __line in lines]  # type: ignore[arg-type]
-		self = cls(patterns, backend=backend, _test_backend_factory=_test_backend_factory)
+		patterns = list(map(use_factory, lines))
+		self = cls(patterns, backend=backend, backend_factory=backend_factory)
 		return self
 
 	@staticmethod
 	def _make_backend(
 		name: BackendNamesHint,
 		patterns: Sequence[Pattern],
-	) -> _Backend:
+	) -> Backend:
 		"""
 		.. warning:: This method is not part of the public API. It is subject to
 			change.
@@ -347,7 +375,7 @@ class PathSpec(Generic[TPattern_co]):
 		*patterns* (:class:`~collections.abc.Sequence` of :class:`.Pattern`)
 		contains the compiled patterns.
 
-		Returns the matcher (:class:`._Backend`).
+		Returns the matcher (:class:`.Backend`).
 		"""
 		return make_pathspec_backend(name, patterns)
 
