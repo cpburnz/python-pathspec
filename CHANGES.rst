@@ -68,6 +68,7 @@ Bug fixes:
 - `Pull #218`_: `PathSpec` and `GitIgnoreSpec` can be pickled and deep copied when they use the re2 or hyperscan backend.
 - `Pull #219`_: Make the hyperscan backends safe to use from multiple threads.
 - `Pull #220`_: Allow `CheckResult` to be copied and pickled.
+- `Issue #226`_ / `Pull #227`_: `PathSpec.from_lines()` and `GitIgnoreSpec.from_lines()` keep empty lines as null patterns, so `CheckResult.index` matches the position of the line. A custom *pattern_factory* now receives empty lines too.
 
 Improvements:
 
@@ -118,6 +119,8 @@ Improvements:
 .. _`Pull #218`: https://github.com/cpburnz/python-pathspec/pull/218
 .. _`Pull #219`: https://github.com/cpburnz/python-pathspec/pull/219
 .. _`Pull #220`: https://github.com/cpburnz/python-pathspec/pull/220
+.. _`Issue #226`: https://github.com/cpburnz/python-pathspec/issues/226
+.. _`Pull #227`: https://github.com/cpburnz/python-pathspec/pull/227
 
 
 1.1.1 (2026-04-26)

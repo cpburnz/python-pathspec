@@ -327,7 +327,7 @@ class PathSpec(Generic[TPattern_co]):
 		if not _is_iterable(lines):
 			raise TypeError(f"lines:{lines!r} is not an iterable.")
 
-		patterns = [use_factory(__line) for __line in lines if __line]  # type: ignore[arg-type]
+		patterns = [use_factory(__line) for __line in lines]  # type: ignore[arg-type]
 		self = cls(patterns, backend=backend, _test_backend_factory=_test_backend_factory)
 		return self
 

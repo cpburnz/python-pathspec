@@ -108,5 +108,6 @@ __credits__ = [
 	"JamesKhor <https://github.com/jamesKhor>",
 	"Abdullah Zia <https://github.com/abdullahtools90-hub>",
 	"fernandogzp <https://github.com/fernandogzp>",
+	"bulbshalb23 <https://github.com/bulbshalb23>",
 ]
 __license__ = "MPL 2.0"
