@@ -93,7 +93,7 @@ class PathSpec(Generic[TPattern_co]):
 			use_patterns = list(patterns)
 
 		if backend is None:
-			backend = 'best'
+			backend = 'best' if backend_factory is None else 'factory'
 
 		backend_name = cast(BackendNamesHint, backend)
 		if backend_factory is not None:
@@ -115,7 +115,8 @@ class PathSpec(Generic[TPattern_co]):
 
 		self._backend_name: BackendNamesHint = backend_name
 		"""
-		*_backend_name* (:class:`str`) is the name of backend to use.
+		*_backend_name* (:class:`str`) is the name of backend to use. This is
+		"factory" when only *backend_factory* was given.
 		"""
 
 		self.patterns: Sequence[TPattern_co] = use_patterns
@@ -136,11 +137,11 @@ class PathSpec(Generic[TPattern_co]):
 		:class:`PathSpec` instances.
 		"""
 		if isinstance(other, PathSpec):
-			patterns = [*self.patterns, *other.patterns]
-			if self._backend_factory is not None:
-				return self.__class__(patterns, backend=self._backend_name, backend_factory=self._backend_factory)
-			else:
-				return self.__class__(patterns, backend=self._backend_name)
+			return self.__class__(
+				[*self.patterns, *other.patterns],
+				backend=self._backend_name,
+				backend_factory=self._backend_factory,
+			)
 		else:
 			return NotImplemented
 
@@ -355,7 +356,7 @@ class PathSpec(Generic[TPattern_co]):
 		if not _is_iterable(lines):
 			raise TypeError(f"lines:{lines!r} is not an iterable.")
 
-		patterns = list(map(use_factory, lines))  # type: ignore[arg-type]
+		patterns = list(map(use_factory, lines))
 		self = cls(patterns, backend=backend, backend_factory=backend_factory)
 		return self
 

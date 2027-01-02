@@ -1549,6 +1549,7 @@ class BackendFactoryTest(TestCase):
 					'gitignore', ['*.txt', '!keep.txt'], backend_factory=SuffixBackend,
 				)
 				self.assertIsInstance(spec._backend, SuffixBackend)
+				self.assertEqual(spec._backend_name, 'factory')
 				self.assertEqual(list(spec.match_files(['a.txt', 'keep.txt', 'b.py'])), ['a.txt'])
 				self.assertEqual(spec.check_file('keep.txt').index, 1)
 
@@ -1579,6 +1580,7 @@ class BackendFactoryTest(TestCase):
 				spec += other
 				for result in (combined, combined + other, spec):
 					self.assertIsInstance(result._backend, SuffixBackend)
+					self.assertEqual(result._backend_name, 'factory')
 					self.assertEqual(list(result.match_files(['a.txt', 'keep.txt'])), ['a.txt'])
 
 	def test_4_iadd_failure(self):

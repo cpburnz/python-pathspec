@@ -128,6 +128,11 @@ because their compile options cannot be preserved when rebuilding the pattern.
 Patterns overriding ``match_file()`` also use "simple" during automatic backend
 selection and are rejected by explicit native backends.
 
+A backend from another package can be used with the ``backend_factory`` parameter.
+It is called with the compiled patterns, and must return a
+``pathspec.backend.Backend``. This is experimental, and may change in a future
+release.
+
 See `benchmarks_backends.md`_ for comparisons between native Python regular
 expressions and the optional backends.
 
@@ -293,6 +298,7 @@ API changes:
 New features:
 
 - `Issue #126`_: `.iter_tree_files()` / `.iter_tree_entries()` methods now have a *subdir* parameter to allow traversing only part of the tree.
+- `Issue #214`_: Added *backend_factory* parameter to `PathSpec` and `GitIgnoreSpec` to use a custom backend, and `pathspec.backend.Backend` as its base class. Both are experimental.
 - `GitIgnoreBasicPattern` and `GitIgnoreSpecPattern` now accept an `errors` argument to `__init__()` and `pattern_to_regex()` to control how invalid patterns are handled: `'git'` (default for `GitIgnoreSpecPattern`) handles them the same way as Git, `'legacy'` (default for `GitIgnoreBasicPattern`) handles them the same way as previous versions, `'null'` discards the pattern, and `'raise'` raises `GitIgnorePatternError`.
 
 Bug fixes:
@@ -409,6 +415,7 @@ Improvements:
 .. _`Pull #207`: https://github.com/cpburnz/python-pathspec/pull/207
 .. _`Pull #210`: https://github.com/cpburnz/python-pathspec/pull/210
 .. _`Pull #211`: https://github.com/cpburnz/python-pathspec/pull/211
+.. _`Issue #214`: https://github.com/cpburnz/python-pathspec/issues/214
 .. _`Pull #215`: https://github.com/cpburnz/python-pathspec/pull/215
 .. _`Pull #218`: https://github.com/cpburnz/python-pathspec/pull/218
 .. _`Pull #219`: https://github.com/cpburnz/python-pathspec/pull/219
